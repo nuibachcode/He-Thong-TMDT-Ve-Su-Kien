@@ -8,8 +8,8 @@
 Yêu cầu: **Docker Desktop** đang chạy.
 
 ```powershell
-# (tuỳ chọn) tạo file cấu hình riêng
-Copy-Item .env.example .env
+# Tạo cấu hình demo nếu chưa có .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 # build và chạy toàn bộ hệ thống
 docker compose up -d --build
@@ -21,7 +21,7 @@ Mở:
 |---|---|
 | Ứng dụng (frontend) | http://localhost:5173 |
 | API Gateway | http://localhost:8080 |
-| AI service (debug) | http://localhost:8082 |
+| AI qua Gateway | http://localhost:8080/api/ai/health |
 | RabbitMQ Management | http://localhost:15672 (`tmdt` / `tmdt123`) |
 | PostgreSQL | `localhost:5432` (db `identity_db`, `inventory_db`, `order_db`, `payment_db`, `ai_db`) |
 | MongoDB | `localhost:27017` (db `ai`) |
@@ -32,6 +32,7 @@ Kiểm tra nhanh:
 ```powershell
 Invoke-RestMethod http://localhost:8080/api/health        # gateway health
 Invoke-RestMethod http://localhost:8080/api/ai/health     # AI service
+powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1
 ```
 
 Dừng / xoá dữ liệu:
@@ -64,7 +65,7 @@ Identity   Catalog   Inventory  Order     Payment   AI Service  (frontend)
 Postgres   MongoDB    PG+Redis  Postgres   Postgres   pgvector+Mongo+Redis
 ```
 
-Chi tiết: [docs/09-kien-truc-microservices.md](docs/09-kien-truc-microservices.md).
+Xem [thiết kế DDD, UML và đối chiếu quy tắc nghiệp vụ](docs/09-kien-truc-microservices.md).
 
 | Thành phần | Vai trò | Công nghệ |
 |---|---|---|
@@ -77,8 +78,6 @@ Chi tiết: [docs/09-kien-truc-microservices.md](docs/09-kien-truc-microservices
 | `services/ai` | Chat RAG, embedding, gợi ý, feedback, metrics | Spring Boot 3.5 WebFlux, R2DBC, Mongo, Redis, AMQP |
 | `frontend` | Giao diện người dùng + chat + gợi ý | React 19, Vite, TypeScript, Tailwind |
 | `infra/postgres/init.sql` | Tạo database cho từng service + pgvector | PostgreSQL 16 |
-
-`backend/` là monolith cũ, chỉ giữ để tham khảo; **không được start trong Docker Compose hiện tại**.
 
 ## 3. AI/RAG
 
@@ -135,7 +134,8 @@ docker compose up -d --build ai-service
 | Xem log | `docker compose logs -f` |
 | Log một service | `docker compose logs -f ai-service` |
 | Rebuild service | `docker compose up -d --build ai-service` |
-| Test core | `cd backend; mvn test` |
+| Test miền đặt vé | `mvn -f services/order/pom.xml verify` |
+| Test đầu cuối với dữ liệu demo riêng | `powershell -ExecutionPolicy Bypass -File scripts/smoke-booking.ps1` |
 | Build gateway/AI | `cd services/gateway; mvn -DskipTests package` |
 | Build frontend | `cd frontend; npm run build` |
 | Kiểm tra compose | `docker compose config --quiet` |
@@ -156,7 +156,7 @@ Xem [.env.example](.env.example). Quan trọng:
 
 ## 7. Chạy dev không Docker (tuỳ chọn)
 
-Khuyến nghị dùng Docker. Nếu chạy local, bật hạ tầng trước rồi chạy từng service:
+Khi phát triển ngoài container, dùng JDK 21 và Maven. Bật hạ tầng trước. Chạy mỗi dòng dành cho service trong một terminal riêng mở từ thư mục gốc.
 
 ```powershell
 docker compose up -d postgres mongo redis rabbitmq
@@ -179,16 +179,17 @@ cd frontend;           npm install; npm run dev
 - API Gateway JWT/CORS/định tuyến, chống giả mạo header.
 - Identity (PostgreSQL), Catalog (MongoDB), Inventory (PostgreSQL + Redis), Order (PostgreSQL),
   Payment (PostgreSQL), AI (pgvector/Mongo/Redis/RabbitMQ) — mỗi service database riêng.
-- Luồng mua vé → giữ chỗ Redis → thanh toán sandbox → QR → check-in chạy end-to-end.
+- Luồng mua vé → giữ chỗ PostgreSQL → thanh toán mô phỏng → QR → soát vé. Redis giữ TTL bổ trợ.
+- Aggregate `Booking` sở hữu dòng đơn, đóng gói `BookingPrice` và kiểm soát vòng đời. Khóa bản ghi điều phối cạnh tranh giữa xác nhận, hủy và hết hạn.
 - AI RAG Gemini/lexical, citation có link, gợi ý theo sở hữu/độ phổ biến, cache, rate limit, reindex, metrics.
 - Frontend chat + gợi ý + huỷ đơn + admin khoá user + organizer soát vé.
 - Saga compensation: order gọi inventory release khi huỷ/hết hạn; job hết hạn ở cả hai phía.
 
 Còn có thể nâng cấp:
 
-- Adapter VNPay/MoMo sandbox thật (hiện là cổng mock qua `PaymentGateway`).
+- Tích hợp và đối soát cổng thanh toán thật. Các lựa chọn Mock và VNPay hiện mô phỏng giao dịch trong hệ thống.
 - Saga command/reply đầy đủ qua RabbitMQ thay cho HTTP + event.
-- Bộ test tranh vé đồng thời và 20 câu vàng.
+- Bộ kiểm thử sự cố giữa các service và 20 câu hỏi chuẩn cho AI.
 
 ## 9. Ghi chú kỹ thuật
 

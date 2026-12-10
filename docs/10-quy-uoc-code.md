@@ -3,13 +3,17 @@
 ## 1. Cấu trúc monorepo
 
 ```
-backend/                 # core-api composite (đang tách dần)
 frontend/                # React + Vite + TypeScript
 services/gateway/        # API Gateway (Spring Cloud Gateway)
+services/identity/       # Tài khoản và JWT
+services/catalog/        # Danh mục và duyệt nội dung
+services/inventory/      # Tồn kho, giữ chỗ, vé QR
+services/order/          # Đơn hàng và voucher
+services/payment/        # Giao dịch thanh toán mô phỏng
 services/ai/             # AI/RAG + recommendation
 infra/postgres/init.sql  # tạo database + extension pgvector
 docker-compose.yml       # chạy toàn hệ thống
-docs/                    # tài liệu 01 → 10
+docs/                    # thiết kế DDD, UML và kịch bản demo
 ```
 
 Mỗi service là một Maven project độc lập, có `pom.xml`, `Dockerfile`, `src/main/java`.
@@ -57,8 +61,8 @@ Quy tắc:
 
 ## 5. Database
 
-- PostgreSQL: dữ liệu giao dịch (core_db) và vector (ai_db).
-- MongoDB: card sự kiện/tour và sở thích người dùng (ai).
+- PostgreSQL lưu tài khoản, tồn/giữ chỗ, đơn, thanh toán và dữ liệu AI trong các database riêng.
+- MongoDB lưu danh mục sản phẩm trong `catalog` và dữ liệu gợi ý trong `ai`.
 - Redis: cache embedding, cache câu trả lời, rate limit.
 - RabbitMQ: exchange `ticketgo.events`, routing key `catalog.*`, queue `ai.catalog.changed`.
 - Không hard-code mật khẩu; dùng biến môi trường trong `.env`.
@@ -81,5 +85,5 @@ Tùy chọn: `AI_PROVIDER=mock|gemini`, `GEMINI_API_KEY`, `CORS_ORIGINS`.
 - Gateway: 401 khi thiếu token, 403 khi sai role, route đúng service.
 - AI: chat có citation, từ chối câu ngoài phạm vi, recommendation theo sở thích,
   rate limit 429, reindex không làm mất dữ liệu.
-- core-api: đăng nhập, danh mục, đặt vé, thanh toán, QR, chống oversell.
+- Luồng vé dùng `scripts/smoke-booking.ps1` trên dữ liệu demo riêng để kiểm tra đặt vé, thanh toán, QR, hủy và tranh vé cuối.
 - Frontend: build TypeScript, lint, luồng chat và gợi ý.

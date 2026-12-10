@@ -115,7 +115,7 @@ services:
       rabbitmq:
         condition: service_healthy
       inventory:
-        condition: service_started
+        condition: service_healthy
     networks: [ticketgo]
 
   inventory:
@@ -137,6 +137,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      start_period: 45s
+      retries: 15
     networks: [ticketgo]
 
   order:

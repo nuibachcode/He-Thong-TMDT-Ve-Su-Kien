@@ -188,6 +188,41 @@ export type OrgEvent = {
   quota: number
 }
 
+export type OrgTour = {
+  id: number
+  title: string
+  slug: string
+  status: string
+  destination: string
+  durationDays: number
+  basePrice: number
+  sold: number
+  quota: number
+}
+
+export type Venue = { id: number; name: string; address: string; city: string; capacity?: number }
+
+export type VoucherItem = {
+  id: number
+  code: string
+  name: string
+  discountType: string
+  discountValue: number
+  minOrderAmount: number
+  maxDiscountAmount?: number
+  usageLimit?: number
+  usedCount: number
+  active: boolean
+}
+
+export type ReviewSummary = {
+  averageRating: number
+  totalReviews: number
+  items: { id: number; userName: string; rating: number; comment: string; createdAt: string }[]
+}
+
+export type ChatSession = { id: number; userId?: number; guestKey?: string }
+
 export type AdminUser = { id: number; email: string; fullName: string; role: string; enabled: boolean }
 export type PendingItem = { id: number; title: string; type: string; status: string }
 export type AdminStats = { users: number; events: number; tours: number; bookings: number; revenue: number }
@@ -213,6 +248,11 @@ export const register = (input: { email: string; password: string; fullName: str
   unwrap(api.post<ApiEnvelope<AuthPayload>>('/auth/register', input))
 
 export const fetchMe = () => unwrap(api.get<ApiEnvelope<User>>('/auth/me'))
+export const updateProfile = (input: { fullName: string; phone?: string }) =>
+  unwrap(api.put<ApiEnvelope<User>>('/auth/me', input))
+export const changePassword = (input: { currentPassword: string; newPassword: string }) =>
+  unwrap(api.post<ApiEnvelope<string>>('/auth/change-password', input))
+export const becomeOrganizer = () => unwrap(api.post<ApiEnvelope<AuthPayload>>('/auth/become-organizer'))
 
 export const listEvents = (q?: string, category?: string) =>
   unwrap(api.get<ApiEnvelope<EventCard[]>>('/public/events', { params: { q, category } }))
@@ -240,13 +280,24 @@ export const getBooking = (code: string) => unwrap(api.get<ApiEnvelope<BookingDe
 
 export const cancelBooking = (code: string) => unwrap(api.post<ApiEnvelope<BookingSummary>>(`/bookings/${code}/cancel`))
 
-export const payBooking = (code: string) =>
-  unwrap(api.post<ApiEnvelope<{ status: string; txnRef: string; amount: number }>>(`/payments/${code}/pay`))
+export const payBooking = (code: string, method = 'MOCK') =>
+  unwrap(api.post<ApiEnvelope<{ status: string; txnRef: string; amount: number; provider?: string }>>(`/payments/${code}/pay`, null, { params: { method } }))
 
 export const getTickets = (code: string) => unwrap(api.get<ApiEnvelope<Ticket[]>>(`/bookings/${code}/tickets`))
 
+export const listReviews = (targetType: 'EVENT' | 'TOUR', targetId: number) =>
+  unwrap(api.get<ApiEnvelope<ReviewSummary>>('/public/reviews', { params: { targetType, targetId } }))
+export const submitReview = (input: { targetType: 'EVENT' | 'TOUR'; targetId: number; rating: number; comment: string }) =>
+  unwrap(api.post<ApiEnvelope<unknown>>('/reviews', input))
+
+export const listVenues = () => unwrap(api.get<ApiEnvelope<Venue[]>>('/public/venues'))
+
 export const askAi = (message: string, sessionId?: number) =>
   unwrap(api.post<ApiEnvelope<ChatAnswer>>('/ai/chat', { message, sessionId }))
+
+export const listChatSessions = () => unwrap(api.get<ApiEnvelope<ChatSession[]>>('/ai/chat/sessions'))
+export const getChatMessages = (sessionId: number) =>
+  unwrap(api.get<ApiEnvelope<{ id: number; role: string; content: string; createdAt: string }[]>>(`/ai/chat/${sessionId}/messages`))
 
 export const sendFeedback = (messageId: number, rating: number) =>
   unwrap(api.post<ApiEnvelope<string>>('/ai/feedback', { messageId, rating }))
@@ -264,6 +315,7 @@ export const saveInterests = (interests: string[]) =>
 export const orgStats = () => unwrap(api.get<ApiEnvelope<OrgStats>>('/organizer/stats/overview'))
 export const orgBookings = () => unwrap(api.get<ApiEnvelope<OrgBooking[]>>('/organizer/bookings'))
 export const orgEvents = () => unwrap(api.get<ApiEnvelope<OrgEvent[]>>('/organizer/events'))
+export const orgTours = () => unwrap(api.get<ApiEnvelope<OrgTour[]>>('/organizer/tours'))
 
 export const createEvent = (payload: {
   title: string
@@ -272,8 +324,25 @@ export const createEvent = (payload: {
   startAt: string
   endAt?: string
   coverImageUrl?: string
+  venueName?: string
+  address?: string
+  city?: string
   tickets: { name: string; price: number; quota: number; maxPerOrder: number }[]
 }) => unwrap(api.post<ApiEnvelope<OrgEvent>>('/organizer/events', payload))
+
+export const updateEvent = (
+  id: number,
+  payload: {
+    title?: string
+    category?: string
+    description?: string
+    startAt?: string
+    coverImageUrl?: string
+    tickets?: { name: string; price: number; quota: number; maxPerOrder: number }[]
+  },
+) => unwrap(api.put<ApiEnvelope<OrgEvent>>(`/organizer/events/${id}`, payload))
+
+export const deleteEvent = (id: number) => unwrap(api.delete<ApiEnvelope<string>>(`/organizer/events/${id}`))
 
 export const createTour = (payload: {
   title: string
@@ -283,11 +352,19 @@ export const createTour = (payload: {
   durationNights: number
   basePrice: number
   description?: string
+  coverImageUrl?: string
   highlights?: string
   included?: string
   excluded?: string
   schedules: { departureDate: string; price: number; seatsTotal: number }[]
 }) => unwrap(api.post<ApiEnvelope<{ id: number; title: string; status: string }>>('/organizer/tours', payload))
+
+export const updateTour = (
+  id: number,
+  payload: { title?: string; destination?: string; basePrice?: number; description?: string },
+) => unwrap(api.put<ApiEnvelope<OrgTour>>(`/organizer/tours/${id}`, payload))
+
+export const deleteTour = (id: number) => unwrap(api.delete<ApiEnvelope<string>>(`/organizer/tours/${id}`))
 
 export const aiDescribe = (payload: { destination: string; days: number; interests: string }) =>
   unwrap(api.post<ApiEnvelope<{ description: string }>>('/organizer/ai/describe', payload))
@@ -303,6 +380,28 @@ export const adminPending = () => unwrap(api.get<ApiEnvelope<PendingItem[]>>('/a
 export const adminSetContentStatus = (type: string, id: number, status: string) =>
   unwrap(api.patch<ApiEnvelope<string>>(`/admin/content/${type}/${id}/status`, { status }))
 export const adminAiMetrics = () => unwrap(api.get<ApiEnvelope<AiMetrics>>('/ai/metrics'))
+export const adminReindexAi = () =>
+  unwrap(api.post<ApiEnvelope<{ chunks: number; provider: string }>>('/ai/reindex'))
+export const adminVouchers = () => unwrap(api.get<ApiEnvelope<VoucherItem[]>>('/admin/vouchers'))
+export const adminCreateVoucher = (payload: {
+  code: string
+  name: string
+  discountType: 'PERCENT' | 'FIXED'
+  discountValue: number
+  minOrderAmount?: number
+  maxDiscountAmount?: number
+  usageLimit?: number
+  validDays?: number
+}) => unwrap(api.post<ApiEnvelope<VoucherItem>>('/admin/vouchers', payload))
+export const adminToggleVoucher = (id: number) =>
+  unwrap(api.patch<ApiEnvelope<VoucherItem>>(`/admin/vouchers/${id}/toggle`))
+export const adminDeleteVoucher = (id: number) =>
+  unwrap(api.delete<ApiEnvelope<string>>(`/admin/vouchers/${id}`))
+export const adminVenues = () => unwrap(api.get<ApiEnvelope<Venue[]>>('/admin/venues'))
+export const adminCreateVenue = (payload: { name: string; address: string; city: string; capacity?: number }) =>
+  unwrap(api.post<ApiEnvelope<Venue>>('/admin/venues', payload))
+export const adminDeleteVenue = (id: number) =>
+  unwrap(api.delete<ApiEnvelope<string>>(`/admin/venues/${id}`))
 
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {

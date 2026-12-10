@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import ReviewSection from '../components/ReviewSection'
 import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getTour, listTours } from '../lib/api'
 import { formatCurrency } from '../lib/format'
@@ -208,6 +209,7 @@ export function TourDetail() {
           </button>
         </aside>
       </div>
+      <ReviewSection targetType="TOUR" targetId={data.id} />
     </div>
   )
 }

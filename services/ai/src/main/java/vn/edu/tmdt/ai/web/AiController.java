@@ -70,6 +70,15 @@ public class AiController {
                 .map(ApiResponse::ok);
     }
 
+    @GetMapping("/chat/sessions")
+    public Mono<ApiResponse<List<vn.edu.tmdt.ai.domain.ChatSessionRow>>> sessions(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-Guest-Key", required = false) String guestKey) {
+        return chat.findSessions(parseUserId(userId), guestKey)
+                .collectList()
+                .map(ApiResponse::ok);
+    }
+
     @GetMapping("/chat/{sessionId}/messages")
     public Mono<ApiResponse<List<MessageView>>> history(@PathVariable Long sessionId,
                                                         @RequestHeader(value = "X-User-Id", required = false) String userId,

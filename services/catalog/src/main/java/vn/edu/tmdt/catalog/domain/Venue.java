@@ -11,5 +11,5 @@ public class Venue {
     public String name;
     public String address;
     public String city;
-    public int capacity;
+    public Integer capacity;
 }

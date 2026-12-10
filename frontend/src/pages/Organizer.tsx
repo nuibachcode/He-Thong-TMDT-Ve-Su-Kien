@@ -4,11 +4,17 @@ import {
   aiDescribe,
   createEvent,
   createTour,
+  deleteEvent,
+  deleteTour,
   getErrorMessage,
+  listVenues,
   orgBookings,
   orgCheckin,
   orgEvents,
   orgStats,
+  orgTours,
+  updateEvent,
+  updateTour,
 } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
@@ -20,6 +26,8 @@ export default function Organizer() {
   const stats = useQuery({ queryKey: ['org-stats'], queryFn: orgStats })
   const bookings = useQuery({ queryKey: ['org-bookings'], queryFn: orgBookings })
   const events = useQuery({ queryKey: ['org-events'], queryFn: orgEvents })
+  const tours = useQuery({ queryKey: ['org-tours'], queryFn: orgTours })
+  const venues = useQuery({ queryKey: ['public-venues'], queryFn: listVenues })
 
   const [eventForm, setEventForm] = useState({
     title: '',
@@ -27,6 +35,8 @@ export default function Organizer() {
     startAt: '',
     price: 500000,
     quota: 100,
+    coverImageUrl: '',
+    venueName: '',
     description: '',
   })
   const [tourForm, setTourForm] = useState({
@@ -62,6 +72,8 @@ export default function Organizer() {
         category: eventForm.category,
         description: eventForm.description,
         startAt: eventForm.startAt,
+        coverImageUrl: eventForm.coverImageUrl || undefined,
+        venueName: eventForm.venueName || undefined,
         tickets: [
           { name: 'Standard', price: Number(eventForm.price), quota: Number(eventForm.quota), maxPerOrder: 4 },
         ],
@@ -71,6 +83,42 @@ export default function Organizer() {
       setError('')
       client.invalidateQueries({ queryKey: ['org-events'] })
       client.invalidateQueries({ queryKey: ['org-stats'] })
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const removeEvent = useMutation({
+    mutationFn: deleteEvent,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['org-events'] })
+      setMessage('Đã cập nhật/xóa sự kiện.')
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const editEventTitle = useMutation({
+    mutationFn: ({ id, title }: { id: number; title: string }) => updateEvent(id, { title }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['org-events'] })
+      setMessage('Đã cập nhật sự kiện.')
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const removeTour = useMutation({
+    mutationFn: deleteTour,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['org-tours'] })
+      setMessage('Đã cập nhật/xóa tour.')
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const editTourTitle = useMutation({
+    mutationFn: ({ id, title }: { id: number; title: string }) => updateTour(id, { title }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['org-tours'] })
+      setMessage('Đã cập nhật tour.')
     },
     onError: (err) => setError(getErrorMessage(err)),
   })
@@ -130,12 +178,65 @@ export default function Organizer() {
           <div className="mt-3 space-y-2 text-sm">
             {events.data?.length === 0 && <p className="text-slate-500">Chưa có sự kiện.</p>}
             {events.data?.map((event) => (
-              <div key={event.id} className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div key={event.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
                 <div>
                   <p className="font-medium text-slate-800">{event.title}</p>
                   <p className="text-xs text-slate-500">
                     {formatDateTime(event.startAt)} · {event.sold}/{event.quota} vé · {event.status}
                   </p>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = window.prompt('Tên sự kiện mới:', event.title)
+                      if (next && next.trim()) editEventTitle.mutate({ id: event.id, title: next.trim() })
+                    }}
+                    className="rounded border border-slate-300 px-2 py-0.5 text-xs"
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeEvent.mutate(event.id)}
+                    className="rounded border border-rose-200 px-2 py-0.5 text-xs text-rose-600"
+                  >
+                    Xóa
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <h3 className="mt-5 font-semibold text-slate-900">Tour của tôi</h3>
+          <div className="mt-2 space-y-2 text-sm">
+            {tours.data?.length === 0 && <p className="text-slate-500">Chưa có tour.</p>}
+            {tours.data?.map((tour) => (
+              <div key={tour.id} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                  <p className="font-medium text-slate-800">{tour.title}</p>
+                  <p className="text-xs text-slate-500">
+                    {tour.destination} · {tour.sold}/{tour.quota} chỗ · {tour.status}
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = window.prompt('Tên tour mới:', tour.title)
+                      if (next && next.trim()) editTourTitle.mutate({ id: tour.id, title: next.trim() })
+                    }}
+                    className="rounded border border-slate-300 px-2 py-0.5 text-xs"
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeTour.mutate(tour.id)}
+                    className="rounded border border-rose-200 px-2 py-0.5 text-xs text-rose-600"
+                  >
+                    Xóa
+                  </button>
                 </div>
               </div>
             ))}
@@ -217,6 +318,26 @@ export default function Organizer() {
               placeholder="Số vé"
             />
           </div>
+          <input
+            placeholder="URL ảnh bìa (tùy chọn)"
+            value={eventForm.coverImageUrl}
+            onChange={(e) => setEventForm({ ...eventForm, coverImageUrl: e.target.value })}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          {venues.data && venues.data.length > 0 && (
+            <select
+              value={eventForm.venueName}
+              onChange={(e) => setEventForm({ ...eventForm, venueName: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">Chọn địa điểm (tùy chọn)</option>
+              {venues.data.map((v) => (
+                <option key={v.id} value={v.name}>
+                  {v.name} ({v.city})
+                </option>
+              ))}
+            </select>
+          )}
           <textarea
             rows={3}
             placeholder="Mô tả sự kiện"
@@ -372,6 +493,37 @@ export default function Organizer() {
           >
             {checkin.isPending ? 'Đang soát...' : 'Soát vé'}
           </button>
+          <label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+            Quét ảnh QR
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (img: ImageBitmap) => Promise<{ rawValue: string }[]> } }).BarcodeDetector
+                if (!Detector) {
+                  setError('Trình duyệt chưa hỗ trợ BarcodeDetector, vui lòng nhập mã thủ công.')
+                  return
+                }
+                try {
+                  const bitmap = await createImageBitmap(file)
+                  const results = await new Detector({ formats: ['qr_code'] }).detect(bitmap)
+                  const raw = results[0]?.rawValue ?? ''
+                  const parts = raw.split('|')
+                  if (parts.length >= 2) {
+                    setCheckinForm({ bookingCode: parts[0], ticketId: parts[1] })
+                    setError('')
+                  } else {
+                    setError('Không đọc được mã vé hợp lệ từ ảnh QR.')
+                  }
+                } catch {
+                  setError('Không thể quét ảnh QR.')
+                }
+              }}
+            />
+          </label>
         </form>
         {checkinMessage && <p className="mt-3 text-sm font-medium text-emerald-700">{checkinMessage}</p>}
       </section>

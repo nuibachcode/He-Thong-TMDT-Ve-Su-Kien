@@ -34,6 +34,40 @@ public class ChatRepository {
         return spec.map((row, meta) -> row.get("id", Long.class)).one();
     }
 
+    public Flux<ChatSessionRow> findSessions(Long userId, String guestKey) {
+        if (userId != null) {
+            return db.sql("""
+                    SELECT id, user_id, guest_key
+                    FROM chat_sessions
+                    WHERE user_id = :userId
+                    ORDER BY last_message_at DESC NULLS LAST, id DESC
+                    LIMIT 20
+                    """)
+                    .bind("userId", userId)
+                    .map((row, meta) -> new ChatSessionRow(
+                            row.get("id", Long.class),
+                            row.get("user_id", Long.class),
+                            row.get("guest_key", String.class)))
+                    .all();
+        }
+        if (guestKey != null && !guestKey.isBlank()) {
+            return db.sql("""
+                    SELECT id, user_id, guest_key
+                    FROM chat_sessions
+                    WHERE user_id IS NULL AND guest_key = :guestKey
+                    ORDER BY last_message_at DESC NULLS LAST, id DESC
+                    LIMIT 20
+                    """)
+                    .bind("guestKey", guestKey)
+                    .map((row, meta) -> new ChatSessionRow(
+                            row.get("id", Long.class),
+                            row.get("user_id", Long.class),
+                            row.get("guest_key", String.class)))
+                    .all();
+        }
+        return Flux.empty();
+    }
+
     public Mono<ChatSessionRow> findSession(Long sessionId) {
         return db.sql("SELECT id, user_id, guest_key FROM chat_sessions WHERE id = :id")
                 .bind("id", sessionId)

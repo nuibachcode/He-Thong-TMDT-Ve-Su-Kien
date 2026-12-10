@@ -42,6 +42,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             "/api/auth/login",
             "/api/health",
             "/api/ai/chat",
+            "/api/ai/chat/sessions",
             "/api/ai/recommendations",
             "/api/ai/health",
             "/api/ai/feedback",
@@ -54,6 +55,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
     private static final List<String> PUBLIC_PREFIXES = List.of(
             "/api/public/",
+            "/api/ai/chat/",
             "/actuator/health/",
             "/v3/api-docs/",
             "/swagger-ui/"

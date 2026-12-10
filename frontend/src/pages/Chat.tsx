@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { askAi, getErrorMessage, sendFeedback } from '../lib/api'
-import type { Citation } from '../lib/api'
+import { askAi, getChatMessages, getErrorMessage, listChatSessions, sendFeedback } from '../lib/api'
+import type { ChatSession, Citation } from '../lib/api'
 
 type Message = {
   id: string
@@ -29,8 +29,49 @@ export default function Chat() {
   ])
   const [input, setInput] = useState('')
   const [sessionId, setSessionId] = useState<number | undefined>()
+  const [sessions, setSessions] = useState<ChatSession[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  const refreshSessions = () => {
+    listChatSessions()
+      .then(setSessions)
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    refreshSessions()
+  }, [])
+
+  const loadSession = async (id: number) => {
+    setError('')
+    try {
+      const rows = await getChatMessages(id)
+      setSessionId(id)
+      setMessages(
+        rows.map((r) => ({
+          id: `h-${r.id}`,
+          role: r.role === 'user' ? 'user' : 'assistant',
+          content: r.content,
+          messageId: r.id,
+        })),
+      )
+    } catch (err) {
+      setError(getErrorMessage(err))
+    }
+  }
+
+  const startNew = () => {
+    setSessionId(undefined)
+    setMessages([
+      {
+        id: 'welcome',
+        role: 'assistant',
+        content:
+          'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách huỷ vé hoặc so sánh các tour.',
+      },
+    ])
+  }
 
   const send = async (text: string) => {
     const question = text.trim()
@@ -42,6 +83,7 @@ export default function Chat() {
     try {
       const result = await askAi(question, sessionId)
       setSessionId(result.sessionId)
+      refreshSessions()
       setMessages((prev) => [
         ...prev,
         {
@@ -70,10 +112,37 @@ export default function Chat() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col px-4 py-8">
-      <h1 className="text-2xl font-bold text-slate-900">Trợ lý AI</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Câu trả lời dựa trên dữ liệu sự kiện, tour và chính sách của hệ thống, có trích nguồn.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Trợ lý AI</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Câu trả lời dựa trên dữ liệu sự kiện, tour và chính sách của hệ thống, có trích nguồn.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {sessions.length > 0 && (
+            <select
+              value={sessionId ?? ''}
+              onChange={(e) => (e.target.value ? loadSession(Number(e.target.value)) : startNew())}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700"
+            >
+              <option value="">Phiên hiện tại</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Hội thoại #{s.id}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={startNew}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            + Hội thoại mới
+          </button>
+        </div>
+      </div>
 
       <div className="mt-5 flex-1 space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
         {messages.map((message) => (

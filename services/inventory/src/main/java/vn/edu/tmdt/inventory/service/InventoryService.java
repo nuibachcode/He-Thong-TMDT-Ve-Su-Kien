@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,8 +74,10 @@ public class InventoryService {
     @Transactional
     public List<StockView> ensure(List<StockDef> defs) {
         List<StockView> result = new ArrayList<>();
-        for (StockDef def : defs) {
-            Stock stock = stocks.findByRefTypeAndRefId(def.refType(), def.refId()).orElseGet(Stock::new);
+        List<StockDef> ordered = defs.stream()
+                .sorted(Comparator.comparing(StockDef::refType).thenComparing(StockDef::refId)).toList();
+        for (StockDef def : ordered) {
+            Stock stock = stocks.findLockedByRefTypeAndRefId(def.refType(), def.refId()).orElseGet(Stock::new);
             stock.refType = def.refType();
             stock.refId = def.refId();
             stock.name = def.name();
@@ -102,7 +105,11 @@ public class InventoryService {
         if (request.items() == null || request.items().isEmpty()) {
             throw AppException.badRequest("Don phai co it nhat 1 ve");
         }
-        Instant expiresAt = request.expiresAt() == null ? Instant.now().plusSeconds(600) : request.expiresAt();
+        Instant now = Instant.now();
+        Instant expiresAt = request.expiresAt() == null ? now.plusSeconds(600) : request.expiresAt();
+        if (!expiresAt.isAfter(now)) {
+            throw AppException.conflict("Don da het han giu cho");
+        }
         List<Hold> rows = new ArrayList<>();
         List<HoldLine> lines = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
@@ -143,11 +150,16 @@ public class InventoryService {
 
     @Transactional
     public String confirm(String bookingCode) {
-        List<Hold> rows = holds.findByBookingCodeAndStatus(bookingCode, "PENDING");
+        List<Hold> rows = holds.findByBookingCodeOrderByIdAsc(bookingCode).stream()
+                .filter(hold -> "PENDING".equals(hold.status)).toList();
         if (rows.isEmpty()) {
             if (!tickets.findByBookingCodeOrderByIdAsc(bookingCode).isEmpty()) {
                 return "OK";
             }
+            throw AppException.conflict("Don da het han giu cho");
+        }
+        Instant now = Instant.now();
+        if (rows.stream().anyMatch(hold -> !hold.expiresAt.isAfter(now))) {
             throw AppException.conflict("Don da het han giu cho");
         }
         for (Hold hold : rows) {
@@ -161,7 +173,7 @@ public class InventoryService {
             tickets.save(ticket);
         }
         holds.saveAll(rows);
-        redis.delete(redisKey(bookingCode));
+        clearRedisTtl(bookingCode);
         return "OK";
     }
 
@@ -176,7 +188,7 @@ public class InventoryService {
         }
         holds.saveAll(rows);
         tickets.deleteByBookingCode(bookingCode);
-        redis.delete(redisKey(bookingCode));
+        clearRedisTtl(bookingCode);
     }
 
     @Transactional(readOnly = true)
@@ -213,11 +225,12 @@ public class InventoryService {
     @Scheduled(fixedDelay = 30_000, initialDelay = 20_000)
     @Transactional
     public void expireHolds() {
-        List<Hold> rows = holds.findByStatusAndExpiresAtBefore("PENDING", Instant.now());
+        List<Hold> rows = holds.findByStatusAndExpiresAtLessThanEqualOrderById("PENDING", Instant.now());
+        rows.sort(Comparator.comparing((Hold hold) -> hold.refType).thenComparing(hold -> hold.refId));
         for (Hold hold : rows) {
             stocks.release(hold.refType, hold.refId, hold.quantity);
             hold.status = "RELEASED";
-            redis.delete(redisKey(hold.bookingCode));
+            clearRedisTtl(hold.bookingCode);
         }
         if (!rows.isEmpty()) {
             holds.saveAll(rows);
@@ -233,6 +246,14 @@ public class InventoryService {
             }
         } catch (RuntimeException ex) {
             log.warn("Khong ghi duoc Redis hold: {}", ex.getMessage());
+        }
+    }
+
+    private void clearRedisTtl(String bookingCode) {
+        try {
+            redis.delete(redisKey(bookingCode));
+        } catch (RuntimeException ex) {
+            log.warn("Khong xoa duoc Redis hold {}: {}", bookingCode, ex.getMessage());
         }
     }
 

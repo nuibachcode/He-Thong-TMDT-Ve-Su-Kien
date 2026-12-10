@@ -30,6 +30,13 @@ public class AuthService {
     public record AuthView(String accessToken, String tokenType, long expiresIn, UserView user) {
     }
 
+    public record UpdateProfileRequest(@NotBlank String fullName, String phone) {
+    }
+
+    public record ChangePasswordRequest(@NotBlank String currentPassword,
+                                        @NotBlank @Size(min = 8, max = 72) String newPassword) {
+    }
+
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
@@ -72,12 +79,44 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public UserView me(String email) {
+        return view(requireByEmail(email));
+    }
+
+    @Transactional
+    public UserView updateProfile(String email, UpdateProfileRequest request) {
+        User user = requireByEmail(email);
+        user.fullName = request.fullName().trim();
+        user.phone = request.phone() == null || request.phone().isBlank() ? null : request.phone().trim();
+        users.save(user);
+        return view(user);
+    }
+
+    @Transactional
+    public void changePassword(String email, ChangePasswordRequest request) {
+        User user = requireByEmail(email);
+        if (!encoder.matches(request.currentPassword(), user.password)) {
+            throw AppException.badRequest("Mat khau hien tai khong dung");
+        }
+        user.password = encoder.encode(request.newPassword());
+        users.save(user);
+    }
+
+    @Transactional
+    public AuthView becomeOrganizer(String email) {
+        User user = requireByEmail(email);
+        if (user.role == Role.CUSTOMER) {
+            user.role = Role.ORGANIZER;
+            users.save(user);
+        }
+        return auth(user);
+    }
+
+    private User requireByEmail(String email) {
         if (email == null || email.isBlank()) {
             throw AppException.unauthorized("Ban can dang nhap");
         }
-        User user = users.findByEmailIgnoreCase(email)
+        return users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> AppException.unauthorized("Khong tim thay nguoi dung"));
-        return view(user);
     }
 
     private AuthView auth(User user) {

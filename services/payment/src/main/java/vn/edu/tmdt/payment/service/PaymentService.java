@@ -1,6 +1,7 @@
 package vn.edu.tmdt.payment.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,21 +18,21 @@ public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
-    public record PaymentView(String status, String txnRef, java.math.BigDecimal amount, Instant paidAt) {
+    public record PaymentView(String status, String txnRef, java.math.BigDecimal amount, Instant paidAt, String provider) {
     }
 
     private final PaymentRepository payments;
     private final OrderClient orders;
-    private final PaymentGateway gateway;
+    private final List<PaymentGateway> gateways;
 
-    public PaymentService(PaymentRepository payments, OrderClient orders, PaymentGateway gateway) {
+    public PaymentService(PaymentRepository payments, OrderClient orders, List<PaymentGateway> gateways) {
         this.payments = payments;
         this.orders = orders;
-        this.gateway = gateway;
+        this.gateways = gateways;
     }
 
     @Transactional
-    public PaymentView pay(String code, Long userId, String email) {
+    public PaymentView pay(String code, Long userId, String email, String method) {
         if (userId == null) {
             throw AppException.unauthorized("Ban can dang nhap");
         }
@@ -49,6 +50,8 @@ public class PaymentService {
         if (booking.expiresAt() != null && booking.expiresAt().isBefore(Instant.now())) {
             throw AppException.conflict("Don hang da het thoi gian giu cho");
         }
+
+        PaymentGateway gateway = resolveGateway(method);
 
         Payment payment = new Payment();
         payment.bookingCode = code;
@@ -88,7 +91,15 @@ public class PaymentService {
         return view(payment);
     }
 
+    private PaymentGateway resolveGateway(String method) {
+        String target = method == null || method.isBlank() ? "MOCK" : method.trim().toUpperCase();
+        return gateways.stream()
+                .filter(g -> g.provider().equalsIgnoreCase(target))
+                .findFirst()
+                .orElseGet(() -> gateways.get(0));
+    }
+
     private PaymentView view(Payment payment) {
-        return new PaymentView(payment.status, payment.txnRef, payment.amount, payment.paidAt);
+        return new PaymentView(payment.status, payment.txnRef, payment.amount, payment.paidAt, payment.provider);
     }
 }

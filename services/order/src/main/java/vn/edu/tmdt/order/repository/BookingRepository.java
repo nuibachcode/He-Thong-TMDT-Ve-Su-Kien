@@ -1,10 +1,13 @@
 package vn.edu.tmdt.order.repository;
 
 import java.time.Instant;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import vn.edu.tmdt.order.domain.Booking;
+import vn.edu.tmdt.order.domain.BookingStatus;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
 
@@ -12,9 +15,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Optional<Booking> findByCodeAndUserId(String code, Long userId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Booking> findLockedByCode(String code);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Booking> findLockedByCodeAndUserId(String code, Long userId);
+
     List<Booking> findByUserIdOrderByCreatedAtDesc(Long userId);
 
-    List<Booking> findByStatusAndExpiresAtBefore(String status, Instant now);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Booking> findByStatusAndExpiresAtLessThanEqualOrderById(BookingStatus status, Instant now);
 
-    List<Booking> findByStatus(String status);
+    List<Booking> findByStatus(BookingStatus status);
 }

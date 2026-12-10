@@ -7,11 +7,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -25,8 +25,8 @@ import vn.edu.tmdt.order.common.AppException;
 import vn.edu.tmdt.order.config.RabbitConfig;
 import vn.edu.tmdt.order.domain.Booking;
 import vn.edu.tmdt.order.domain.BookingItem;
+import vn.edu.tmdt.order.domain.BookingStatus;
 import vn.edu.tmdt.order.domain.Voucher;
-import vn.edu.tmdt.order.repository.BookingItemRepository;
 import vn.edu.tmdt.order.repository.BookingRepository;
 import vn.edu.tmdt.order.repository.VoucherRepository;
 
@@ -70,23 +70,23 @@ public class BookingService {
     }
 
     private final BookingRepository bookings;
-    private final BookingItemRepository items;
     private final VoucherRepository vouchers;
     private final InventoryClient inventory;
     private final CatalogClient catalog;
     private final IdentityClient identity;
     private final RabbitTemplate rabbit;
+    private final NotificationService notifications;
 
-    public BookingService(BookingRepository bookings, BookingItemRepository items, VoucherRepository vouchers,
+    public BookingService(BookingRepository bookings, VoucherRepository vouchers,
                           InventoryClient inventory, CatalogClient catalog, IdentityClient identity,
-                          RabbitTemplate rabbit) {
+                          RabbitTemplate rabbit, NotificationService notifications) {
         this.bookings = bookings;
-        this.items = items;
         this.vouchers = vouchers;
         this.inventory = inventory;
         this.catalog = catalog;
         this.identity = identity;
         this.rabbit = rabbit;
+        this.notifications = notifications;
     }
 
     @Transactional
@@ -102,57 +102,59 @@ public class BookingService {
         if (!"EVENT".equals(bookingType) && !"TOUR".equals(bookingType)) {
             throw AppException.badRequest("Loai don khong hop le");
         }
-        String code = generateCode();
-        Instant expiresAt = Instant.now().plus(HOLD_MINUTES, ChronoUnit.MINUTES);
         String refType = "EVENT".equals(bookingType) ? "TICKET" : "SCHEDULE";
-        List<Long> refIds = input.stream().map(ItemInput::refId).distinct().toList();
+        List<InventoryClient.HoldItem> holdItems = holdItems(refType, input);
+        List<Long> refIds = holdItems.stream().map(InventoryClient.HoldItem::refId).toList();
         List<CatalogClient.ItemMeta> metas = catalog.items(refType, refIds);
         if (metas.size() < refIds.size()
                 || metas.stream().anyMatch(meta -> !"PUBLISHED".equals(meta.status()))) {
             throw AppException.conflict("Su kien/tour chua mo ban hoac khong ton tai");
         }
-        List<InventoryClient.HoldItem> holdItems = input.stream()
-                .map(item -> new InventoryClient.HoldItem(refType, item.refId(), item.quantity()))
-                .toList();
-
+        String code = generateCode();
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(HOLD_MINUTES, ChronoUnit.MINUTES);
         InventoryClient.HoldResult held = inventory.hold(code, expiresAt, holdItems);
         try {
-            BigDecimal subtotal = held.total();
-            Voucher voucher = resolveVoucher(voucherCode, subtotal);
-            BigDecimal discount = voucher == null ? BigDecimal.ZERO : discountOf(voucher, subtotal);
-            Booking booking = new Booking();
-            booking.code = code;
-            booking.userId = userId;
-            booking.bookingType = bookingType;
-            booking.status = "PENDING";
-            booking.subtotal = subtotal;
-            booking.discountAmount = discount;
-            booking.totalAmount = subtotal.subtract(discount).max(BigDecimal.ZERO);
-            booking.voucherId = voucher == null ? null : voucher.id;
-            booking.contactName = contactName == null || contactName.isBlank() ? email : contactName;
-            booking.contactEmail = contactEmail == null || contactEmail.isBlank() ? email : contactEmail;
-            booking.contactPhone = contactPhone;
-            booking.note = note;
-            booking.expiresAt = expiresAt;
-            bookings.save(booking);
-            for (InventoryClient.HoldLine line : held.items()) {
-                BookingItem row = new BookingItem();
-                row.bookingId = booking.id;
-                row.itemType = "TICKET".equals(line.refType()) ? "TICKET" : "TOUR";
-                row.refId = line.refId();
-                row.itemName = line.itemName();
-                row.quantity = line.quantity();
-                row.unitPrice = line.unitPrice();
-                row.amount = line.amount();
-                row.organizerId = line.organizerId() == null ? 0L : line.organizerId();
-                items.save(row);
-            }
+            Voucher voucher = resolveVoucher(voucherCode);
+            BigDecimal discount = discountOf(voucher, held.total(), Instant.now());
+            List<Booking.Item> items = held.items().stream()
+                    .map(line -> new Booking.Item(line.refId(), line.itemName(), line.quantity(), line.unitPrice(),
+                            line.organizerId()))
+                    .toList();
+            Booking booking = new Booking(code, userId, bookingType, items, discount,
+                    voucher == null ? null : voucher.id,
+                    contactName == null || contactName.isBlank() ? email : contactName,
+                    contactEmail == null || contactEmail.isBlank() ? email : contactEmail,
+                    contactPhone, note, now, expiresAt);
+            bookings.saveAndFlush(booking);
             publish("order.created", code);
             return summary(booking);
         } catch (RuntimeException ex) {
-            inventory.release(code);
+            try {
+                inventory.release(code);
+            } catch (RuntimeException releaseFailure) {
+                ex.addSuppressed(releaseFailure);
+                log.warn("Kho ve se thu hoi giu cho {} khi het han", code);
+            }
             throw ex;
         }
+    }
+
+    private static List<InventoryClient.HoldItem> holdItems(String refType, List<ItemInput> input) {
+        Map<Long, Long> quantities = new TreeMap<>();
+        for (ItemInput item : input) {
+            if (item == null || item.refId() == null || item.refId() <= 0
+                    || item.quantity() == null || item.quantity() <= 0) {
+                throw AppException.badRequest("Hang ve va so luong phai hop le");
+            }
+            long quantity = quantities.merge(item.refId(), item.quantity().longValue(), Long::sum);
+            if (quantity > Integer.MAX_VALUE) {
+                throw AppException.badRequest("So luong ve qua lon");
+            }
+        }
+        return quantities.entrySet().stream()
+                .map(entry -> new InventoryClient.HoldItem(refType, entry.getKey(), entry.getValue().intValue()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -171,19 +173,19 @@ public class BookingService {
 
     @Transactional
     public Summary cancel(Long userId, String code) {
-        Booking booking = requireOwned(userId, code);
-        if ("CANCELLED".equals(booking.status) || "EXPIRED".equals(booking.status)) {
+        if (userId == null) {
+            throw AppException.unauthorized("Ban can dang nhap");
+        }
+        Booking booking = bookings.findLockedByCodeAndUserId(code, userId)
+                .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
+        boolean confirmed = booking.getStatus() == BookingStatus.CONFIRMED;
+        if (!booking.cancel(Instant.now())) {
             return summary(booking);
         }
-        boolean confirmed = "CONFIRMED".equals(booking.status);
-        inventory.release(code);
-        if (confirmed && booking.voucherId != null) {
-            vouchers.findById(booking.voucherId).ifPresent(voucher ->
-                    voucher.usedCount = Math.max(0, voucher.usedCount - 1));
+        if (confirmed && booking.getVoucherId() != null) {
+            vouchers.releaseUsage(booking.getVoucherId());
         }
-        booking.status = "CANCELLED";
-        booking.cancelledAt = Instant.now();
-        bookings.save(booking);
+        inventory.release(code);
         publish("order.cancelled", code);
         return summary(booking);
     }
@@ -198,51 +200,47 @@ public class BookingService {
     public InternalBooking internalGet(String code) {
         Booking booking = bookings.findByCode(code)
                 .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
-        return new InternalBooking(booking.code, booking.userId, booking.status, booking.totalAmount,
-                booking.expiresAt, booking.confirmedAt);
+        return internalView(booking);
     }
 
     @Transactional
     public InternalBooking internalConfirm(String code, Long userId, String txnRef, String provider) {
-        Booking booking = bookings.findByCode(code)
+        Booking booking = bookings.findLockedByCode(code)
                 .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
-        if (userId != null && !booking.userId.equals(userId)) {
+        if (userId != null && !booking.getUserId().equals(userId)) {
             throw AppException.unauthorized("Khong phai chu don hang");
         }
-        if ("CONFIRMED".equals(booking.status)) {
-            return internalGet(code);
+        try {
+            if (!booking.confirm(Instant.now())) {
+                return internalView(booking);
+            }
+        } catch (IllegalStateException ex) {
+            throw AppException.conflict(ex.getMessage());
         }
-        if (!"PENDING".equals(booking.status)) {
-            throw AppException.conflict("Don hang khong o trang thai cho thanh toan");
-        }
-        if (booking.expiresAt != null && booking.expiresAt.isBefore(Instant.now())) {
-            throw AppException.conflict("Don hang da het thoi gian giu cho");
+        Long voucherId = booking.getVoucherId();
+        if (voucherId != null && vouchers.consume(voucherId) == 0 && vouchers.existsById(voucherId)) {
+            throw AppException.conflict("Ma giam gia da het luot su dung");
         }
         inventory.confirm(code);
-        booking.status = "CONFIRMED";
-        booking.confirmedAt = Instant.now();
-        if (booking.voucherId != null) {
-            vouchers.findById(booking.voucherId).ifPresent(voucher -> voucher.usedCount = voucher.usedCount + 1);
-        }
-        bookings.save(booking);
         publish("order.confirmed", code + "|" + (txnRef == null ? "" : txnRef) + "|" + (provider == null ? "MOCK" : provider));
+        notifications.sendBookingConfirmation(booking.getContactEmail(), code, booking.getPrice().totalAmount(), provider);
         log.info("Don {} da thanh toan qua {}", code, provider);
-        return internalGet(code);
+        return internalView(booking);
     }
 
     @Transactional(readOnly = true)
     public List<OrgBooking> organizerBookings(Long organizerId) {
         List<OrgBooking> result = new ArrayList<>();
         for (Booking booking : bookings.findAll()) {
-            List<BookingItem> rows = items.findByBookingId(booking.id).stream()
-                    .filter(item -> item.organizerId.equals(organizerId)).toList();
+            List<BookingItem> rows = booking.getItems().stream()
+                    .filter(item -> item.getOrganizerId().equals(organizerId)).toList();
             if (rows.isEmpty()) {
                 continue;
             }
-            String summary = rows.stream().map(item -> item.itemName + " x" + item.quantity)
+            String summary = rows.stream().map(item -> item.getItemName() + " x" + item.getQuantity())
                     .reduce((a, b) -> a + ", " + b).orElse("");
-            result.add(new OrgBooking(booking.code, booking.contactName, booking.contactEmail,
-                    booking.status, booking.totalAmount, booking.createdAt, summary));
+            result.add(new OrgBooking(booking.getCode(), booking.getContactName(), booking.getContactEmail(),
+                    booking.getStatus().name(), booking.getPrice().totalAmount(), booking.getCreatedAt(), summary));
         }
         result.sort(Comparator.comparing(OrgBooking::createdAt).reversed());
         return result;
@@ -253,14 +251,14 @@ public class BookingService {
         Set<Long> orderIds = new HashSet<>();
         BigDecimal revenue = BigDecimal.ZERO;
         long ticketsSold = 0;
-        for (Booking booking : bookings.findByStatus("CONFIRMED")) {
-            for (BookingItem item : items.findByBookingId(booking.id)) {
-                if (!item.organizerId.equals(organizerId)) {
+        for (Booking booking : bookings.findByStatus(BookingStatus.CONFIRMED)) {
+            for (BookingItem item : booking.getItems()) {
+                if (!item.getOrganizerId().equals(organizerId)) {
                     continue;
                 }
-                orderIds.add(booking.id);
-                revenue = revenue.add(item.amount);
-                ticketsSold += item.quantity;
+                orderIds.add(booking.getId());
+                revenue = revenue.add(item.getAmount());
+                ticketsSold += item.getQuantity();
             }
         }
         InventoryClient.OrganizerStat stock = inventory.organizerStat(organizerId);
@@ -273,8 +271,8 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public AdminStats adminStats() {
-        BigDecimal revenue = bookings.findByStatus("CONFIRMED").stream()
-                .map(booking -> booking.totalAmount)
+        BigDecimal revenue = bookings.findByStatus(BookingStatus.CONFIRMED).stream()
+                .map(booking -> booking.getPrice().totalAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         Map<String, Long> counts = catalog.counts();
         return new AdminStats(identity.usersCount(), counts.getOrDefault("events", 0L),
@@ -284,13 +282,13 @@ public class BookingService {
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     @Transactional
     public void expireBookings() {
-        List<Booking> expired = bookings.findByStatusAndExpiresAtBefore("PENDING", Instant.now());
+        Instant now = Instant.now();
+        List<Booking> expired = bookings.findByStatusAndExpiresAtLessThanEqualOrderById(BookingStatus.PENDING, now);
         for (Booking booking : expired) {
-            inventory.release(booking.code);
-            booking.status = "EXPIRED";
-            booking.cancelledAt = Instant.now();
-            bookings.save(booking);
-            publish("order.expired", booking.code);
+            if (booking.expire(now)) {
+                inventory.release(booking.getCode());
+                publish("order.expired", booking.getCode());
+            }
         }
         if (!expired.isEmpty()) {
             log.info("Da het han {} don giu cho", expired.size());
@@ -306,57 +304,44 @@ public class BookingService {
     }
 
     private Detail detailOf(Booking booking) {
-        List<ItemView> rows = items.findByBookingId(booking.id).stream()
-                .map(item -> new ItemView(item.id, item.itemName, item.quantity, item.unitPrice, item.amount))
+        List<ItemView> rows = booking.getItems().stream()
+                .map(item -> new ItemView(item.getId(), item.getItemName(), item.getQuantity(), item.getUnitPrice(),
+                        item.getAmount()))
                 .toList();
-        return new Detail(booking.code, booking.bookingType, booking.status, booking.subtotal,
-                booking.discountAmount, booking.totalAmount, booking.contactName, booking.contactEmail,
-                booking.contactPhone, booking.note, booking.createdAt, booking.confirmedAt,
-                booking.expiresAt, rows);
+        return new Detail(booking.getCode(), booking.getBookingType(), booking.getStatus().name(),
+                booking.getPrice().subtotal(), booking.getPrice().discountAmount(), booking.getPrice().totalAmount(),
+                booking.getContactName(), booking.getContactEmail(), booking.getContactPhone(), booking.getNote(),
+                booking.getCreatedAt(), booking.getConfirmedAt(), booking.getExpiresAt(), rows);
     }
 
     private Summary summary(Booking booking) {
-        return new Summary(booking.code, booking.bookingType, booking.status, booking.totalAmount,
-                booking.createdAt, booking.expiresAt, items.findByBookingId(booking.id).size());
+        return new Summary(booking.getCode(), booking.getBookingType(), booking.getStatus().name(),
+                booking.getPrice().totalAmount(), booking.getCreatedAt(), booking.getExpiresAt(),
+                booking.getItems().size());
     }
 
-    private Voucher resolveVoucher(String code, BigDecimal subtotal) {
+    private InternalBooking internalView(Booking booking) {
+        return new InternalBooking(booking.getCode(), booking.getUserId(), booking.getStatus().name(),
+                booking.getPrice().totalAmount(), booking.getExpiresAt(), booking.getConfirmedAt());
+    }
+
+    private Voucher resolveVoucher(String code) {
         if (code == null || code.isBlank()) {
             return null;
         }
-        Voucher voucher = vouchers.findByCodeIgnoreCase(code.trim())
+        return vouchers.findByCodeIgnoreCase(code.trim())
                 .orElseThrow(() -> AppException.badRequest("Ma giam gia khong ton tai"));
-        Instant now = Instant.now();
-        if (!voucher.active) {
-            throw AppException.conflict("Ma giam gia da bi khoa");
-        }
-        if (voucher.validFrom != null && now.isBefore(voucher.validFrom)) {
-            throw AppException.conflict("Ma giam gia chua co hieu luc");
-        }
-        if (voucher.validTo != null && now.isAfter(voucher.validTo)) {
-            throw AppException.conflict("Ma giam gia da het han");
-        }
-        if (voucher.usageLimit != null && voucher.usedCount >= voucher.usageLimit) {
-            throw AppException.conflict("Ma giam gia da het luot su dung");
-        }
-        if (subtotal.compareTo(voucher.minOrderAmount) < 0) {
-            throw AppException.conflict("Don toi thieu " + voucher.minOrderAmount + " de dung ma nay");
-        }
-        return voucher;
     }
 
-    private BigDecimal discountOf(Voucher voucher, BigDecimal subtotal) {
-        BigDecimal discount;
-        if ("PERCENT".equals(voucher.discountType)) {
-            discount = subtotal.multiply(voucher.discountValue)
-                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        } else {
-            discount = voucher.discountValue;
+    private BigDecimal discountOf(Voucher voucher, BigDecimal subtotal, Instant now) {
+        if (voucher == null) {
+            return BigDecimal.ZERO;
         }
-        if (voucher.maxDiscountAmount != null) {
-            discount = discount.min(voucher.maxDiscountAmount);
+        try {
+            return voucher.discountFor(subtotal, now);
+        } catch (IllegalStateException ex) {
+            throw AppException.conflict(ex.getMessage());
         }
-        return discount.min(subtotal);
     }
 
     private static String generateCode() {

@@ -54,12 +54,12 @@ export default function Layout() {
           <div className="ml-auto hidden items-center gap-2 lg:flex">
             {user ? (
               <>
-                <span className="text-sm text-slate-600">
+                <Link to="/profile" className="text-sm text-slate-600 hover:text-brand-700">
                   <strong className="text-slate-900">{user.fullName}</strong>
                   <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                     {user.role}
                   </span>
-                </span>
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"

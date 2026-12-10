@@ -2,9 +2,12 @@ package vn.edu.tmdt.order.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 
@@ -14,29 +17,54 @@ public class BookingItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Long id;
+    private Long id;
 
-    @Column(nullable = false)
-    public Long bookingId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "booking_id", nullable = false)
+    private Booking booking;
 
     @Column(nullable = false, length = 16)
-    public String itemType;
+    private String itemType;
 
     @Column(nullable = false)
-    public Long refId;
+    private Long refId;
 
     @Column(nullable = false, length = 300)
-    public String itemName;
+    private String itemName;
 
     @Column(nullable = false)
-    public int quantity;
+    private int quantity;
 
     @Column(nullable = false, precision = 12, scale = 2)
-    public BigDecimal unitPrice;
+    private BigDecimal unitPrice;
 
     @Column(nullable = false, precision = 12, scale = 2)
-    public BigDecimal amount;
+    private BigDecimal amount;
 
     @Column(nullable = false)
-    public Long organizerId;
+    private Long organizerId;
+
+    protected BookingItem() {
+    }
+
+    BookingItem(Booking booking, String itemType, Booking.Item item) {
+        if (item.quantity() < 1 || item.unitPrice().signum() < 0) {
+            throw new IllegalArgumentException("So luong hoac don gia khong hop le");
+        }
+        this.booking = booking;
+        this.itemType = itemType;
+        this.refId = item.refId();
+        this.itemName = item.name();
+        this.quantity = item.quantity();
+        this.unitPrice = item.unitPrice();
+        this.amount = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        this.organizerId = item.organizerId() == null ? 0L : item.organizerId();
+    }
+
+    public Long getId() { return id; }
+    public String getItemName() { return itemName; }
+    public int getQuantity() { return quantity; }
+    public BigDecimal getUnitPrice() { return unitPrice; }
+    public BigDecimal getAmount() { return amount; }
+    public Long getOrganizerId() { return organizerId; }
 }

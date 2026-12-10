@@ -27,9 +27,11 @@ public class GatewayRoutesConfig {
                 .route("admin-users", route -> route
                         .path("/api/admin/users", "/api/admin/users/**").uri(identity))
                 .route("catalog-admin", route -> route
-                        .path("/api/admin/pending", "/api/admin/content/**").uri(catalog))
+                        .path("/api/admin/pending", "/api/admin/content/**",
+                                "/api/admin/venues", "/api/admin/venues/**").uri(catalog))
                 .route("order-admin-stats", route -> route
-                        .path("/api/admin/stats/**").uri(order))
+                        .path("/api/admin/stats/**", "/api/admin/vouchers", "/api/admin/vouchers/**").uri(order))
+                .route("reviews", route -> route.path("/api/reviews", "/api/reviews/**").uri(catalog))
                 .route("inventory-checkin", route -> route
                         .path("/api/organizer/checkin").uri(inventory))
                 .route("organizer-ai", route -> route

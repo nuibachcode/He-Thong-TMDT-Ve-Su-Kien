@@ -5,7 +5,8 @@
 
 ## 0. Mở đầu (1 phút)
 
-- Kiến trúc: React → API Gateway (JWT/CORS) → AI service (RAG + gợi ý) và core-api (nghiệp vụ mua vé).
+- React gọi API Gateway. Gateway định tuyến sang Identity, Catalog, Inventory, Order, Payment và AI.
+- Hình UML lớp và trạng thái trong [thiết kế DDD](09-kien-truc-microservices.md) cho thấy cách `Booking` bảo vệ vòng đời đơn.
 - Hạ tầng: PostgreSQL + pgvector, MongoDB, Redis, RabbitMQ — tất cả bằng Docker Compose.
 - Điểm nhấn: AI trả lời có nguồn, từ chối ngoài phạm vi; gợi ý theo sở thích; gateway bảo vệ toàn hệ thống.
 
@@ -22,7 +23,7 @@
 2. Chọn hạng vé, số lượng → nhập voucher `WELCOME10` → đặt đơn.
 3. Hệ thống giữ chỗ 10 phút; mở thanh toán mô phỏng → thanh toán.
 4. Vào “Vé của tôi” → mở QR.
-5. Nhấn mạnh: đơn đã CONFIRMED, tồn kho đã trừ, QR sẵn sàng soát.
+5. Đơn đã `CONFIRMED`. Inventory chuyển lượt giữ chỗ thành vé và giữ nguyên số chỗ đã trừ khi đặt.
 
 ## 3. Chat RAG (3 phút)
 
@@ -46,7 +47,7 @@ Chỉ vào citation dạng nút → mở trang sự kiện/tour tương ứng.
 - Rate limit: gửi liên tiếp > 20 tin/phút → 429 `RATE_LIMITED`.
 - Reindex: admin gọi `POST /api/ai/reindex` hoặc publish message `catalog.changed` trên RabbitMQ.
 - Redis: cache câu trả lời/embedding; RabbitMQ management http://localhost:15672.
-- Docker: `docker compose ps` — 8 container; `docker compose logs -f ai-service`.
+- `docker compose ps` hiển thị 12 container. Chạy `scripts/smoke-booking.ps1` trên dữ liệu demo riêng để chứng minh hai yêu cầu tranh vé cuối và hủy lặp.
 
 ## 5. Organizer + Admin (2 phút)
 
@@ -56,5 +57,4 @@ Chỉ vào citation dạng nút → mở trang sự kiện/tour tương ứng.
 ## 6. Kết (1 phút)
 
 - Đã đáp ứng: Gateway, AI/RAG, gợi ý, Docker, PostgreSQL/MongoDB/Redis/RabbitMQ, citation, guardrail.
-- Hướng phát triển: tách core-api thành Identity/Catalog/Inventory/Order/Payment; VNPay/MoMo sandbox;
-  saga đầy đủ; bộ 20 câu vàng và test tranh vé đồng thời.
+- Hướng phát triển gồm đối soát thanh toán, xử lý hoàn tiền và phát sự kiện bền vững giữa các ngữ cảnh.

@@ -18,6 +18,8 @@ type AuthContextValue = {
     fullName: string
     phone?: string
   }) => Promise<User>
+  setAuth: (payload: AuthPayload) => User
+  refresh: () => Promise<void>
   logout: () => void
 }
 
@@ -56,14 +58,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist],
   )
 
+  const refresh = useCallback(async () => {
+    const me = await fetchMe()
+    setUser(me)
+  }, [])
+
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     setUser(null)
   }, [])
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout }),
-    [user, loading, login, register, logout],
+    () => ({ user, loading, login, register, setAuth: persist, refresh, logout }),
+    [user, loading, login, register, persist, refresh, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

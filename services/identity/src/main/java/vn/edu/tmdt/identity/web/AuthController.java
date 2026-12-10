@@ -3,6 +3,7 @@ package vn.edu.tmdt.identity.web;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,5 +35,26 @@ public class AuthController {
     public ApiResponse<AuthService.UserView> me(
             @RequestHeader(value = "X-User-Email", required = false) String email) {
         return ApiResponse.ok(auth.me(email));
+    }
+
+    @PutMapping("/me")
+    public ApiResponse<AuthService.UserView> updateProfile(
+            @RequestHeader(value = "X-User-Email", required = false) String email,
+            @Valid @RequestBody AuthService.UpdateProfileRequest request) {
+        return ApiResponse.ok("Da cap nhat ho so", auth.updateProfile(email, request));
+    }
+
+    @PostMapping("/change-password")
+    public ApiResponse<String> changePassword(
+            @RequestHeader(value = "X-User-Email", required = false) String email,
+            @Valid @RequestBody AuthService.ChangePasswordRequest request) {
+        auth.changePassword(email, request);
+        return ApiResponse.ok("Da doi mat khau", "ok");
+    }
+
+    @PostMapping("/become-organizer")
+    public ApiResponse<AuthService.AuthView> becomeOrganizer(
+            @RequestHeader(value = "X-User-Email", required = false) String email) {
+        return ApiResponse.ok("Da kich hoat quyen nha to chuc", auth.becomeOrganizer(email));
     }
 }

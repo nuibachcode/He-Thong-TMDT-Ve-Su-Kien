@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 
 @Entity
@@ -40,4 +41,30 @@ public class Voucher {
     public Instant validFrom;
     public Instant validTo;
     public boolean active = true;
+
+    public BigDecimal discountFor(BigDecimal subtotal, Instant now) {
+        if (!active) {
+            throw new IllegalStateException("Ma giam gia da bi khoa");
+        }
+        if (validFrom != null && now.isBefore(validFrom)) {
+            throw new IllegalStateException("Ma giam gia chua co hieu luc");
+        }
+        if (validTo != null && now.isAfter(validTo)) {
+            throw new IllegalStateException("Ma giam gia da het han");
+        }
+        if (usageLimit != null && usedCount >= usageLimit) {
+            throw new IllegalStateException("Ma giam gia da het luot su dung");
+        }
+        if (subtotal.compareTo(minOrderAmount) < 0) {
+            throw new IllegalStateException("Don toi thieu " + minOrderAmount + " de dung ma nay");
+        }
+
+        BigDecimal discount = "PERCENT".equals(discountType)
+                ? subtotal.multiply(discountValue).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                : discountValue;
+        if (maxDiscountAmount != null) {
+            discount = discount.min(maxDiscountAmount);
+        }
+        return discount.min(subtotal);
+    }
 }

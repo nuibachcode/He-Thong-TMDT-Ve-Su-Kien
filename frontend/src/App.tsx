@@ -11,6 +11,7 @@ import MyTickets from './pages/MyTickets'
 import NotFound from './pages/NotFound'
 import Organizer from './pages/Organizer'
 import Pay from './pages/Pay'
+import Profile from './pages/Profile'
 import Register from './pages/Register'
 import { TourDetail, Tours } from './pages/Tours'
 
@@ -30,6 +31,7 @@ export default function App() {
             <Route path="pay/:code" element={<Pay />} />
             <Route path="organizer" element={<Organizer />} />
             <Route path="admin" element={<Admin />} />
+            <Route path="profile" element={<Profile />} />
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route path="*" element={<NotFound />} />

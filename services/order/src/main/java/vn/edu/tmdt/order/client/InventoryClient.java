@@ -79,6 +79,7 @@ public class InventoryClient {
             http.post().uri("/internal/holds/{code}/release", bookingCode).retrieve().toBodilessEntity();
         } catch (RestClientException ex) {
             log.warn("Khong release duoc hold {}: {}", bookingCode, ex.getMessage());
+            throw AppException.conflict("Chua the nha cho, vui long thu lai");
         }
     }
 

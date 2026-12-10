@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getBooking, getErrorMessage, payBooking } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
@@ -6,10 +7,11 @@ import { formatCurrency, formatDateTime } from '../lib/format'
 export default function Pay() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
+  const [method, setMethod] = useState<'MOCK' | 'VNPAY_SANDBOX'>('MOCK')
   const booking = useQuery({ queryKey: ['booking', code], queryFn: () => getBooking(code), enabled: !!code })
 
   const pay = useMutation({
-    mutationFn: () => payBooking(code),
+    mutationFn: () => payBooking(code, method),
     onSuccess: () => navigate('/tickets'),
   })
 
@@ -69,13 +71,38 @@ export default function Pay() {
             </Link>
           </div>
         ) : (
-          <button
-            onClick={() => pay.mutate()}
-            disabled={pay.isPending}
-            className="mt-6 w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
-          >
-            {pay.isPending ? 'Đang xử lý...' : 'Thanh toán mô phỏng'}
-          </button>
+          <div className="mt-6 space-y-4">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {[
+                { id: 'MOCK' as const, label: 'Ví nội bộ (Sandbox)', desc: 'Xác nhận tức thì' },
+                { id: 'VNPAY_SANDBOX' as const, label: 'VNPay Sandbox', desc: 'Ký HMAC-SHA512 mô phỏng' },
+              ].map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`cursor-pointer rounded-xl border p-3 text-sm ${
+                    method === opt.id ? 'border-brand-500 bg-brand-50' : 'border-slate-200'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="method"
+                    checked={method === opt.id}
+                    onChange={() => setMethod(opt.id)}
+                    className="mr-2"
+                  />
+                  <strong>{opt.label}</strong>
+                  <p className="ml-5 text-xs text-slate-500">{opt.desc}</p>
+                </label>
+              ))}
+            </div>
+            <button
+              onClick={() => pay.mutate()}
+              disabled={pay.isPending}
+              className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+            >
+              {pay.isPending ? 'Đang xử lý...' : `Thanh toán (${method === 'VNPAY_SANDBOX' ? 'VNPay Sandbox' : 'Sandbox'})`}
+            </button>
+          </div>
         )}
         <p className="mt-2 text-center text-xs text-slate-500">
           Đây là cổng thanh toán mô phỏng phục vụ đồ án, không phát sinh giao dịch thật.

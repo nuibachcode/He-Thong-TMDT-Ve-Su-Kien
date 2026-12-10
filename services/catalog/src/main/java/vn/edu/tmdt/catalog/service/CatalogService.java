@@ -62,6 +62,10 @@ public class CatalogService {
                            Instant startAt, int sold, int quota) {
     }
 
+    public record OrgTour(Long id, String title, String slug, String status, String destination,
+                          int durationDays, BigDecimal basePrice, int sold, int quota) {
+    }
+
     public record PendingView(Long id, String title, String type, String status) {
     }
 
@@ -253,6 +257,196 @@ public class CatalogService {
         ensureTourStock(tour);
         publishChanged("TOUR", tour.id);
         return new CreatedTour(tour.id, tour.title, tour.status);
+    }
+
+    public List<OrgTour> organizerTours(Long organizerId) {
+        return tours.findByOrganizerIdOrderByCreatedAtDesc(organizerId).stream()
+                .map(tour -> {
+                    ensureTourStock(tour);
+                    Map<Long, Integer> sold = inventory.sold("SCHEDULE",
+                            tour.schedules.stream().map(s -> s.id).toList());
+                    int totalSold = tour.schedules.stream()
+                            .mapToInt(s -> sold.getOrDefault(s.id, 0)).sum();
+                    return new OrgTour(tour.id, tour.title, tour.slug, tour.status, tour.destination,
+                            tour.durationDays, tour.basePrice, totalSold, tour.quota());
+                })
+                .toList();
+    }
+
+    public OrgEvent updateEvent(Long organizerId, Long id, EventInput input) {
+        Event event = events.findById(id)
+                .orElseThrow(() -> AppException.notFound("Khong tim thay su kien"));
+        if (!event.organizerId.equals(organizerId)) {
+            throw AppException.forbidden("Ban khong co quyen sua su kien nay");
+        }
+        if (input.title() != null && !input.title().isBlank()) {
+            event.title = input.title().trim();
+        }
+        if (input.category() != null && !input.category().isBlank()) {
+            event.category = input.category();
+        }
+        if (input.description() != null) {
+            event.description = input.description();
+        }
+        if (input.coverImageUrl() != null) {
+            event.coverImageUrl = input.coverImageUrl();
+        }
+        if (!blank(input.venueName())) {
+            event.venueName = input.venueName();
+        }
+        if (!blank(input.address())) {
+            event.address = input.address();
+        }
+        if (!blank(input.city())) {
+            event.city = input.city();
+        }
+        if (!blank(input.startAt())) {
+            event.startAt = parseInstant(input.startAt(), 20, 0);
+        }
+        if (!blank(input.endAt())) {
+            event.endAt = parseInstant(input.endAt(), 22, 0);
+        }
+        if (input.tickets() != null && !input.tickets().isEmpty()) {
+            for (int i = 0; i < input.tickets().size(); i++) {
+                TicketInput ticket = input.tickets().get(i);
+                if (i < event.ticketTypes.size()) {
+                    TicketTypeDef def = event.ticketTypes.get(i);
+                    def.name = ticket.name() == null ? def.name : ticket.name();
+                    def.price = ticket.price() == null ? def.price : ticket.price();
+                    def.quota = ticket.quota() == null ? def.quota : ticket.quota();
+                    def.maxPerOrder = ticket.maxPerOrder() == null ? def.maxPerOrder : ticket.maxPerOrder();
+                } else {
+                    TicketTypeDef def = new TicketTypeDef();
+                    def.id = sequence.next("ticket");
+                    def.name = ticket.name() == null ? "Standard" : ticket.name();
+                    def.price = ticket.price() == null ? BigDecimal.ZERO : ticket.price();
+                    def.quota = ticket.quota() == null ? 0 : ticket.quota();
+                    def.maxPerOrder = ticket.maxPerOrder() == null ? 4 : ticket.maxPerOrder();
+                    event.ticketTypes.add(def);
+                }
+            }
+        }
+        events.save(event);
+        ensureEventStock(event);
+        publishChanged("EVENT", event.id);
+        Map<Long, Integer> sold = inventory.sold("TICKET",
+                event.ticketTypes.stream().map(t -> t.id).toList());
+        int totalSold = event.ticketTypes.stream().mapToInt(t -> sold.getOrDefault(t.id, 0)).sum();
+        return new OrgEvent(event.id, event.title, event.slug, event.status, event.category,
+                event.startAt, totalSold, event.quota());
+    }
+
+    public String deleteEvent(Long organizerId, Long id) {
+        Event event = events.findById(id)
+                .orElseThrow(() -> AppException.notFound("Khong tim thay su kien"));
+        if (!event.organizerId.equals(organizerId)) {
+            throw AppException.forbidden("Ban khong co quyen xoa su kien nay");
+        }
+        Map<Long, Integer> sold = inventory.sold("TICKET",
+                event.ticketTypes.stream().map(t -> t.id).toList());
+        int totalSold = event.ticketTypes.stream().mapToInt(t -> sold.getOrDefault(t.id, 0)).sum();
+        if (totalSold > 0) {
+            event.status = "CANCELLED";
+            events.save(event);
+            publishChanged("EVENT", event.id);
+            return "CANCELLED";
+        }
+        events.deleteById(id);
+        publishChanged("EVENT", id);
+        return "DELETED";
+    }
+
+    public OrgTour updateTour(Long organizerId, Long id, TourInput input) {
+        Tour tour = tours.findById(id)
+                .orElseThrow(() -> AppException.notFound("Khong tim thay tour"));
+        if (!tour.organizerId.equals(organizerId)) {
+            throw AppException.forbidden("Ban khong co quyen sua tour nay");
+        }
+        if (input.title() != null && !input.title().isBlank()) {
+            tour.title = input.title().trim();
+        }
+        if (input.destination() != null) {
+            tour.destination = input.destination();
+        }
+        if (input.departureCity() != null) {
+            tour.departureCity = input.departureCity();
+        }
+        if (input.durationDays() != null) {
+            tour.durationDays = input.durationDays();
+        }
+        if (input.durationNights() != null) {
+            tour.durationNights = input.durationNights();
+        }
+        if (input.basePrice() != null) {
+            tour.basePrice = input.basePrice();
+        }
+        if (input.description() != null) {
+            tour.description = input.description();
+        }
+        if (input.coverImageUrl() != null) {
+            tour.coverImageUrl = input.coverImageUrl();
+        }
+        if (input.highlights() != null) {
+            tour.highlights = parseLines(input.highlights());
+        }
+        if (input.included() != null) {
+            tour.included = parseLines(input.included());
+        }
+        if (input.excluded() != null) {
+            tour.excluded = parseLines(input.excluded());
+        }
+        if (input.schedules() != null && !input.schedules().isEmpty()) {
+            for (int i = 0; i < input.schedules().size(); i++) {
+                ScheduleInput schedule = input.schedules().get(i);
+                if (i < tour.schedules.size()) {
+                    ScheduleDef def = tour.schedules.get(i);
+                    def.departureDate = schedule.departureDate() == null ? def.departureDate : schedule.departureDate();
+                    def.returnDate = schedule.returnDate() == null && def.departureDate != null
+                            ? def.departureDate.plusDays(Math.max(1, tour.durationDays - 1))
+                            : schedule.returnDate();
+                    def.price = schedule.price() == null ? def.price : schedule.price();
+                    def.seatsTotal = schedule.seatsTotal() == null ? def.seatsTotal : schedule.seatsTotal();
+                } else {
+                    ScheduleDef def = new ScheduleDef();
+                    def.id = sequence.next("schedule");
+                    def.departureDate = schedule.departureDate();
+                    def.returnDate = schedule.returnDate() == null && schedule.departureDate() != null
+                            ? schedule.departureDate.plusDays(Math.max(1, tour.durationDays - 1))
+                            : schedule.returnDate();
+                    def.price = schedule.price() == null ? tour.basePrice : schedule.price();
+                    def.seatsTotal = schedule.seatsTotal() == null ? 0 : schedule.seatsTotal();
+                    tour.schedules.add(def);
+                }
+            }
+        }
+        tours.save(tour);
+        ensureTourStock(tour);
+        publishChanged("TOUR", tour.id);
+        Map<Long, Integer> sold = inventory.sold("SCHEDULE",
+                tour.schedules.stream().map(s -> s.id).toList());
+        int totalSold = tour.schedules.stream().mapToInt(s -> sold.getOrDefault(s.id, 0)).sum();
+        return new OrgTour(tour.id, tour.title, tour.slug, tour.status, tour.destination,
+                tour.durationDays, tour.basePrice, totalSold, tour.quota());
+    }
+
+    public String deleteTour(Long organizerId, Long id) {
+        Tour tour = tours.findById(id)
+                .orElseThrow(() -> AppException.notFound("Khong tim thay tour"));
+        if (!tour.organizerId.equals(organizerId)) {
+            throw AppException.forbidden("Ban khong co quyen xoa tour nay");
+        }
+        Map<Long, Integer> sold = inventory.sold("SCHEDULE",
+                tour.schedules.stream().map(s -> s.id).toList());
+        int totalSold = tour.schedules.stream().mapToInt(s -> sold.getOrDefault(s.id, 0)).sum();
+        if (totalSold > 0) {
+            tour.status = "CANCELLED";
+            tours.save(tour);
+            publishChanged("TOUR", tour.id);
+            return "CANCELLED";
+        }
+        tours.deleteById(id);
+        publishChanged("TOUR", id);
+        return "DELETED";
     }
 
     // ---------- ADMIN ----------

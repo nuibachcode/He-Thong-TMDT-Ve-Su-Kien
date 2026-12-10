@@ -23,9 +23,10 @@ public class PaymentController {
     @PostMapping("/{code}/pay")
     public ApiResponse<PaymentService.PaymentView> pay(
             @PathVariable String code,
+            @RequestParam(required = false, defaultValue = "MOCK") String method,
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "X-User-Email", required = false) String email) {
-        return ApiResponse.ok("Thanh toan thanh cong", payments.pay(code, userId, email));
+        return ApiResponse.ok("Thanh toan thanh cong", payments.pay(code, userId, email, method));
     }
 
     @GetMapping("/mock-return")

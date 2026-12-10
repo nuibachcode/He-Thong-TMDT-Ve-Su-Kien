@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import ReviewSection from '../components/ReviewSection'
 import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getEvent } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
@@ -148,6 +149,7 @@ export default function EventDetail() {
           <p className="mt-2 text-center text-xs text-slate-500">Thanh toán mô phỏng, không trừ tiền thật.</p>
         </aside>
       </div>
+      <ReviewSection targetType="EVENT" targetId={data.id} />
     </div>
   )
 }

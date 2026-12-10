@@ -2,11 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   adminAiMetrics,
+  adminCreateVenue,
+  adminCreateVoucher,
+  adminDeleteVenue,
+  adminDeleteVoucher,
   adminPending,
+  adminReindexAi,
   adminSetContentStatus,
   adminSetUserStatus,
   adminStats,
+  adminToggleVoucher,
   adminUsers,
+  adminVenues,
+  adminVouchers,
   getErrorMessage,
 } from '../lib/api'
 import { formatCurrency } from '../lib/format'
@@ -14,11 +22,67 @@ import { formatCurrency } from '../lib/format'
 export default function Admin() {
   const client = useQueryClient()
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [voucherForm, setVoucherForm] = useState({
+    code: '',
+    name: '',
+    discountType: 'PERCENT' as 'PERCENT' | 'FIXED',
+    discountValue: 10,
+    minOrderAmount: 0,
+  })
+  const [venueForm, setVenueForm] = useState({ name: '', address: '', city: 'TP. Hồ Chí Minh', capacity: 500 })
 
   const stats = useQuery({ queryKey: ['admin-stats'], queryFn: adminStats })
   const metrics = useQuery({ queryKey: ['admin-ai'], queryFn: adminAiMetrics })
   const pending = useQuery({ queryKey: ['admin-pending'], queryFn: adminPending })
   const users = useQuery({ queryKey: ['admin-users'], queryFn: adminUsers })
+  const vouchers = useQuery({ queryKey: ['admin-vouchers'], queryFn: adminVouchers })
+  const venues = useQuery({ queryKey: ['admin-venues'], queryFn: adminVenues })
+
+  const reindex = useMutation({
+    mutationFn: adminReindexAi,
+    onSuccess: (res) => {
+      setNotice(`Đã reindex ${res.chunks} chunks (provider: ${res.provider})`)
+      setError('')
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const createVoucher = useMutation({
+    mutationFn: () => adminCreateVoucher(voucherForm),
+    onSuccess: () => {
+      setVoucherForm({ code: '', name: '', discountType: 'PERCENT', discountValue: 10, minOrderAmount: 0 })
+      client.invalidateQueries({ queryKey: ['admin-vouchers'] })
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const toggleVoucher = useMutation({
+    mutationFn: adminToggleVoucher,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['admin-vouchers'] }),
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const deleteVoucher = useMutation({
+    mutationFn: adminDeleteVoucher,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['admin-vouchers'] }),
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const createVenue = useMutation({
+    mutationFn: () => adminCreateVenue(venueForm),
+    onSuccess: () => {
+      setVenueForm({ name: '', address: '', city: 'TP. Hồ Chí Minh', capacity: 500 })
+      client.invalidateQueries({ queryKey: ['admin-venues'] })
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const deleteVenue = useMutation({
+    mutationFn: adminDeleteVenue,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['admin-venues'] }),
+    onError: (err) => setError(getErrorMessage(err)),
+  })
 
   const review = useMutation({
     mutationFn: (input: { type: string; id: number; status: string }) =>
@@ -39,7 +103,17 @@ export default function Admin() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
-      <h1 className="text-2xl font-bold text-slate-900">Quản trị hệ thống</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-slate-900">Quản trị hệ thống</h1>
+        <button
+          onClick={() => reindex.mutate()}
+          disabled={reindex.isPending}
+          className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+        >
+          {reindex.isPending ? 'Đang reindex...' : 'Reindex dữ liệu AI'}
+        </button>
+      </div>
+      {notice && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       {error && <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -124,6 +198,140 @@ export default function Admin() {
                     {user.enabled ? 'Khoá' : 'Mở khoá'}
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold text-slate-900">Quản lý Voucher</h2>
+          <form
+            className="mt-3 grid gap-2 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              createVoucher.mutate()
+            }}
+          >
+            <input
+              required
+              placeholder="Mã (vd: SUMMER20)"
+              value={voucherForm.code}
+              onChange={(e) => setVoucherForm({ ...voucherForm, code: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              placeholder="Tên ưu đãi"
+              value={voucherForm.name}
+              onChange={(e) => setVoucherForm({ ...voucherForm, name: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <select
+              value={voucherForm.discountType}
+              onChange={(e) =>
+                setVoucherForm({ ...voucherForm, discountType: e.target.value as 'PERCENT' | 'FIXED' })
+              }
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            >
+              <option value="PERCENT">Phần trăm (%)</option>
+              <option value="FIXED">Số tiền cố định (VNĐ)</option>
+            </select>
+            <input
+              type="number"
+              min={1}
+              value={voucherForm.discountValue}
+              onChange={(e) => setVoucherForm({ ...voucherForm, discountValue: Number(e.target.value) })}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <button
+              disabled={createVoucher.isPending}
+              className="sm:col-span-2 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              {createVoucher.isPending ? 'Đang tạo...' : 'Thêm voucher'}
+            </button>
+          </form>
+          <div className="mt-4 max-h-60 space-y-2 overflow-auto text-sm">
+            {vouchers.data?.map((v) => (
+              <div key={v.id} className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div>
+                  <p className="font-medium text-slate-800">
+                    {v.code} · {v.discountType === 'PERCENT' ? `${v.discountValue}%` : formatCurrency(v.discountValue)}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {v.name} · Đã dùng {v.usedCount}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => toggleVoucher.mutate(v.id)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
+                  >
+                    {v.active ? 'Tắt' : 'Bật'}
+                  </button>
+                  <button
+                    onClick={() => deleteVoucher.mutate(v.id)}
+                    className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs text-rose-600"
+                  >
+                    Xóa
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold text-slate-900">Quản lý Địa điểm (Venues)</h2>
+          <form
+            className="mt-3 grid gap-2 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              createVenue.mutate()
+            }}
+          >
+            <input
+              required
+              placeholder="Tên địa điểm"
+              value={venueForm.name}
+              onChange={(e) => setVenueForm({ ...venueForm, name: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              placeholder="Thành phố"
+              value={venueForm.city}
+              onChange={(e) => setVenueForm({ ...venueForm, city: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              placeholder="Địa chỉ"
+              value={venueForm.address}
+              onChange={(e) => setVenueForm({ ...venueForm, address: e.target.value })}
+              className="sm:col-span-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <button
+              disabled={createVenue.isPending}
+              className="sm:col-span-2 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              {createVenue.isPending ? 'Đang thêm...' : 'Thêm địa điểm'}
+            </button>
+          </form>
+          <div className="mt-4 max-h-60 space-y-2 overflow-auto text-sm">
+            {venues.data?.length === 0 && <p className="text-slate-500">Chưa có địa điểm tùy chỉnh.</p>}
+            {venues.data?.map((v) => (
+              <div key={v.id} className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div>
+                  <p className="font-medium text-slate-800">{v.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {v.address} · {v.city}
+                  </p>
+                </div>
+                <button
+                  onClick={() => deleteVenue.mutate(v.id)}
+                  className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs text-rose-600"
+                >
+                  Xóa
+                </button>
               </div>
             ))}
           </div>

@@ -7,16 +7,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.tmdt.catalog.common.ApiResponse;
+import vn.edu.tmdt.catalog.domain.Venue;
 import vn.edu.tmdt.catalog.service.CatalogService;
+import vn.edu.tmdt.catalog.service.VenueService;
 
 @RestController
 @RequestMapping("/api/public")
 public class CatalogController {
 
     private final CatalogService catalog;
+    private final VenueService venues;
 
-    public CatalogController(CatalogService catalog) {
+    public CatalogController(CatalogService catalog, VenueService venues) {
         this.catalog = catalog;
+        this.venues = venues;
     }
 
     @GetMapping("/events")
@@ -39,5 +43,10 @@ public class CatalogController {
     @GetMapping("/tours/{slug}")
     public ApiResponse<CatalogService.TourDetail> tour(@PathVariable String slug) {
         return ApiResponse.ok(catalog.tourDetail(slug));
+    }
+
+    @GetMapping("/venues")
+    public ApiResponse<List<Venue>> venues() {
+        return ApiResponse.ok(venues.list());
     }
 }
