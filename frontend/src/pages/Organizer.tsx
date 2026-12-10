@@ -28,6 +28,13 @@ export default function Organizer() {
   const events = useQuery({ queryKey: ['org-events'], queryFn: orgEvents })
   const tours = useQuery({ queryKey: ['org-tours'], queryFn: orgTours })
   const venues = useQuery({ queryKey: ['public-venues'], queryFn: listVenues })
+  const failedLoads = [
+    { label: 'thống kê', query: stats },
+    { label: 'đơn hàng', query: bookings },
+    { label: 'sự kiện', query: events },
+    { label: 'tour', query: tours },
+    { label: 'địa điểm', query: venues },
+  ].filter(({ query }) => query.isError)
 
   const [eventForm, setEventForm] = useState({
     title: '',
@@ -49,12 +56,19 @@ export default function Organizer() {
     seats: 20,
     description: '',
   })
-  const [describeInput, setDescribeInput] = useState({ destination: '', days: 3, interests: 'biển, ẩm thực' })
-  const [checkinForm, setCheckinForm] = useState({ bookingCode: '', ticketId: '' })
+  const [describeInput, setDescribeInput] = useState({ destination: '', interests: 'biển, ẩm thực' })
+  const [checkinForm, setCheckinForm] = useState({ bookingCode: '', ticketId: '', qrPayload: '' })
   const [checkinMessage, setCheckinMessage] = useState('')
 
   const checkin = useMutation({
-    mutationFn: () => orgCheckin(checkinForm.bookingCode.trim(), Number(checkinForm.ticketId)),
+    mutationFn: () => {
+      const bookingCode = checkinForm.bookingCode.trim()
+      return orgCheckin(
+        checkinForm.qrPayload
+          ? { bookingCode, qrPayload: checkinForm.qrPayload }
+          : { bookingCode, ticketId: Number(checkinForm.ticketId) },
+      )
+    },
     onSuccess: (message) => {
       setCheckinMessage(message)
       setError('')
@@ -98,9 +112,11 @@ export default function Organizer() {
 
   const editEventTitle = useMutation({
     mutationFn: ({ id, title }: { id: number; title: string }) => updateEvent(id, { title }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       client.invalidateQueries({ queryKey: ['org-events'] })
-      setMessage('Đã cập nhật sự kiện.')
+      client.invalidateQueries({ queryKey: ['org-stats'] })
+      setMessage(updated.status === 'PENDING' ? 'Đã cập nhật sự kiện, chờ quản trị duyệt lại.' : 'Đã cập nhật sự kiện.')
+      setError('')
     },
     onError: (err) => setError(getErrorMessage(err)),
   })
@@ -116,9 +132,11 @@ export default function Organizer() {
 
   const editTourTitle = useMutation({
     mutationFn: ({ id, title }: { id: number; title: string }) => updateTour(id, { title }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       client.invalidateQueries({ queryKey: ['org-tours'] })
-      setMessage('Đã cập nhật tour.')
+      client.invalidateQueries({ queryKey: ['org-stats'] })
+      setMessage(updated.status === 'PENDING' ? 'Đã cập nhật tour, chờ quản trị duyệt lại.' : 'Đã cập nhật tour.')
+      setError('')
     },
     onError: (err) => setError(getErrorMessage(err)),
   })
@@ -140,14 +158,23 @@ export default function Organizer() {
     onSuccess: () => {
       setMessage('Đã gửi tour, chờ quản trị duyệt.')
       setError('')
+      client.invalidateQueries({ queryKey: ['org-tours'] })
       client.invalidateQueries({ queryKey: ['org-stats'] })
     },
     onError: (err) => setError(getErrorMessage(err)),
   })
 
   const describe = useMutation({
-    mutationFn: () => aiDescribe(describeInput),
-    onSuccess: (result) => setTourForm((prev) => ({ ...prev, description: result.description })),
+    mutationFn: () =>
+      aiDescribe({
+        destination: describeInput.destination.trim() || tourForm.destination.trim(),
+        days: Number(tourForm.days),
+        interests: describeInput.interests,
+      }),
+    onSuccess: (result) => {
+      setTourForm((prev) => ({ ...prev, description: result.description }))
+      setError('')
+    },
     onError: (err) => setError(getErrorMessage(err)),
   })
 
@@ -157,17 +184,22 @@ export default function Organizer() {
 
       {message && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
       {error && <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {failedLoads.length > 0 && (
+        <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          Không tải được {failedLoads.map(({ label }) => label).join(', ')}: {getErrorMessage(failedLoads[0].query.error)}
+        </p>
+      )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Doanh thu', value: formatCurrency(stats.data?.revenue ?? 0) },
-          { label: 'Đơn đã xác nhận', value: stats.data?.orders ?? 0 },
-          { label: 'Vé đã bán', value: stats.data?.ticketsSold ?? 0 },
-          { label: 'Tỷ lệ lấp đầy', value: `${Math.round((stats.data?.fillRate ?? 0) * 100)}%` },
+          { label: 'Doanh thu', value: stats.data && formatCurrency(stats.data.revenue) },
+          { label: 'Đơn đã xác nhận', value: stats.data?.orders },
+          { label: 'Vé đã bán', value: stats.data?.ticketsSold },
+          { label: 'Tỷ lệ lấp đầy', value: stats.data && `${Math.round(stats.data.fillRate * 100)}%` },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-slate-200 bg-white p-5">
             <p className="text-sm text-slate-500">{card.label}</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">{card.value}</p>
+            <p className="mt-1 text-xl font-bold text-slate-900">{card.value ?? '—'}</p>
           </div>
         ))}
       </div>
@@ -461,7 +493,7 @@ export default function Organizer() {
       <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="font-semibold text-slate-900">Soát vé QR</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Nhập mã đơn và mã vé (ticket ID) để xác nhận vé đã sử dụng. Mỗi vé chỉ soát được một lần.
+          Nhập mã đơn và mã vé (ticket ID), hoặc quét ảnh QR, để xác nhận vé đã sử dụng. Mỗi vé chỉ soát được một lần.
         </p>
         <form
           className="mt-3 flex flex-wrap items-end gap-3"
@@ -475,16 +507,16 @@ export default function Organizer() {
             required
             placeholder="Mã đơn, ví dụ TKT..."
             value={checkinForm.bookingCode}
-            onChange={(e) => setCheckinForm({ ...checkinForm, bookingCode: e.target.value })}
+            onChange={(e) => setCheckinForm({ ...checkinForm, bookingCode: e.target.value, qrPayload: '' })}
             className="min-w-48 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
-            required
+            required={!checkinForm.qrPayload}
             type="number"
             min={1}
             placeholder="Ticket ID"
             value={checkinForm.ticketId}
-            onChange={(e) => setCheckinForm({ ...checkinForm, ticketId: e.target.value })}
+            onChange={(e) => setCheckinForm({ ...checkinForm, ticketId: e.target.value, qrPayload: '' })}
             className="w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <button
@@ -502,6 +534,8 @@ export default function Organizer() {
               onChange={async (e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
+                // Allow picking the same image again after a manual edit.
+                e.target.value = ''
                 const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (img: ImageBitmap) => Promise<{ rawValue: string }[]> } }).BarcodeDetector
                 if (!Detector) {
                   setError('Trình duyệt chưa hỗ trợ BarcodeDetector, vui lòng nhập mã thủ công.')
@@ -511,9 +545,10 @@ export default function Organizer() {
                   const bitmap = await createImageBitmap(file)
                   const results = await new Detector({ formats: ['qr_code'] }).detect(bitmap)
                   const raw = results[0]?.rawValue ?? ''
-                  const parts = raw.split('|')
-                  if (parts.length >= 2) {
-                    setCheckinForm({ bookingCode: parts[0], ticketId: parts[1] })
+                  const [prefix, bookingCode] = raw.split('|')
+                  if (prefix === 'TICKET' && bookingCode) {
+                    setCheckinForm({ bookingCode, ticketId: '', qrPayload: raw })
+                    setCheckinMessage('Đã đọc mã QR, bấm "Soát vé" để xác nhận.')
                     setError('')
                   } else {
                     setError('Không đọc được mã vé hợp lệ từ ảnh QR.')

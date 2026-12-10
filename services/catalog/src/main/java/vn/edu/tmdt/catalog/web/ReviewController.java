@@ -29,6 +29,6 @@ public class ReviewController {
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "X-User-Email", required = false) String email,
             @RequestBody ReviewService.ReviewInput input) {
-        return ApiResponse.ok("Da gui danh gia", reviews.submit(userId, email, input));
+        return ApiResponse.ok("Đã gửi đánh giá", reviews.submit(userId, email, input));
     }
 }

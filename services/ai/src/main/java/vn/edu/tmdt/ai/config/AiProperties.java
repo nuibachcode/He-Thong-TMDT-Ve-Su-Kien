@@ -6,7 +6,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AiProperties(
         String provider,
         Integer embeddingDimension,
-        Boolean reindexOnStart,
         Gemini gemini,
         Rag rag,
         Cache cache,
@@ -15,7 +14,6 @@ public record AiProperties(
     public AiProperties {
         provider = provider == null || provider.isBlank() ? "mock" : provider.toLowerCase();
         embeddingDimension = embeddingDimension == null ? 768 : embeddingDimension;
-        reindexOnStart = reindexOnStart != null && reindexOnStart;
         gemini = gemini == null ? new Gemini(null, null, null) : gemini;
         rag = rag == null ? new Rag(5, 0.55, 0.12, 800) : rag;
         cache = cache == null ? new Cache(true, 900) : cache;

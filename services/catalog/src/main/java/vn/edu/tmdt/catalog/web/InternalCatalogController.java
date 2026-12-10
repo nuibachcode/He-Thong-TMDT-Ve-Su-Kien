@@ -28,6 +28,11 @@ public class InternalCatalogController {
         return catalog.items(request.refType(), request.ids());
     }
 
+    @GetMapping("/content/published")
+    public CatalogService.PublishedContent published() {
+        return catalog.publishedContent();
+    }
+
     @GetMapping("/content/owned")
     public Map<String, Boolean> owned(@RequestParam String refType, @RequestParam Long refId,
                                       @RequestParam Long organizerId) {

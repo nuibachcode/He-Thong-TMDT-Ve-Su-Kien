@@ -37,10 +37,13 @@ management:
     health:
       show-details: always
 
+app:
+  services:
+    catalog-url: ${CATALOG_URL:http://localhost:8083}
+
 ai:
   provider: ${AI_PROVIDER:mock}
   embedding-dimension: ${AI_EMBEDDING_DIMENSION:768}
-  reindex-on-start: ${AI_REINDEX_ON_START:false}
   gemini:
     api-key: ${GEMINI_API_KEY:}
     chat-model: ${GEMINI_CHAT_MODEL:gemini-3.5-flash}

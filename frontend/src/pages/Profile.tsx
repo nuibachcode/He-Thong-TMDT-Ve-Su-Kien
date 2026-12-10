@@ -6,8 +6,11 @@ import { becomeOrganizer, changePassword, getErrorMessage, updateProfile } from 
 
 export default function Profile() {
   const { user, setAuth, refresh } = useAuth()
-  const [fullName, setFullName] = useState(user?.fullName ?? '')
-  const [phone, setPhone] = useState(user?.phone ?? '')
+  // null means "not edited": show the stored value, which may arrive after the first render.
+  const [editedFullName, setFullName] = useState<string | null>(null)
+  const [editedPhone, setPhone] = useState<string | null>(null)
+  const fullName = editedFullName ?? user?.fullName ?? ''
+  const phone = editedPhone ?? user?.phone ?? ''
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [message, setMessage] = useState('')

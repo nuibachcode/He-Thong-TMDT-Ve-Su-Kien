@@ -29,6 +29,7 @@ import reactor.core.publisher.Mono;
  * Xac thuc JWT tai bien gioi he thong.
  * - Request public di thang.
  * - Request protected phai co Bearer token hop le.
+ * - Tai khoan trong token phai con hoat dong (hoi identity o moi request).
  * - Gan X-User-Id / X-User-Email / X-User-Role cho service phia sau.
  * - Chan header gia mao do client gui len.
  */
@@ -61,10 +62,14 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             "/swagger-ui/"
     );
 
-    private final SecretKey key;
+    private enum AccountStatus { ACTIVE, INACTIVE, UNKNOWN }
 
-    public JwtAuthFilter(@Value("${app.jwt.secret}") String secret) {
+    private final SecretKey key;
+    private final UserStatusClient userStatus;
+
+    public JwtAuthFilter(@Value("${app.jwt.secret}") String secret, UserStatusClient userStatus) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.userStatus = userStatus;
     }
 
     @Override
@@ -81,7 +86,13 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             if (authorization != null && authorization.startsWith("Bearer ")) {
                 try {
                     Claims claims = parse(authorization);
-                    return chain.filter(withUserHeaders(exchange, claims));
+                    if (claims.get("uid") instanceof Number uid) {
+                        // Locked or unverifiable accounts continue as guests.
+                        return accountStatus(uid.longValue()).flatMap(status -> chain.filter(
+                                status == AccountStatus.ACTIVE
+                                        ? withUserHeaders(exchange, claims)
+                                        : stripSpoofedHeaders(exchange)));
+                    }
                 } catch (JwtException | IllegalArgumentException ex) {
                     log.debug("Token khong hop le tren API public {}: {}", path, ex.getMessage());
                 }
@@ -91,7 +102,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             return error(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
-                    "Ban can dang nhap de tiep tuc");
+                    "Bạn cần đăng nhập để tiếp tục");
         }
 
         Claims claims;
@@ -99,17 +110,46 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             claims = parse(authorization);
         } catch (JwtException | IllegalArgumentException ex) {
             log.debug("JWT khong hop le tren {}: {}", path, ex.getMessage());
-            return error(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
-                    "Token khong hop le hoac da het han");
+            return invalidToken(exchange);
+        }
+        if (!(claims.get("uid") instanceof Number uid)) {
+            return invalidToken(exchange);
         }
 
+        return accountStatus(uid.longValue()).flatMap(status -> switch (status) {
+            case ACTIVE -> authorize(exchange, chain, path, claims);
+            case INACTIVE -> error(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+                    "Tài khoản đã bị khoá hoặc không còn tồn tại");
+            case UNKNOWN -> error(exchange, HttpStatus.SERVICE_UNAVAILABLE, "INTERNAL_ERROR",
+                    "Chưa xác minh được tài khoản, vui lòng thử lại sau");
+        });
+    }
+
+    /** Resolves lookup failures here so that downstream errors are never caught. */
+    private Mono<AccountStatus> accountStatus(long userId) {
+        return userStatus.isActive(userId)
+                .map(active -> active ? AccountStatus.ACTIVE : AccountStatus.INACTIVE)
+                .defaultIfEmpty(AccountStatus.UNKNOWN)
+                .onErrorResume(ex -> {
+                    log.warn("Khong kiem tra duoc trang thai user {}: {}", userId, ex.toString());
+                    return Mono.just(AccountStatus.UNKNOWN);
+                });
+    }
+
+    private Mono<Void> authorize(ServerWebExchange exchange, GatewayFilterChain chain,
+                                 String path, Claims claims) {
         String role = claims.get("role", String.class);
         if (!allowedByRole(path, role)) {
             return error(exchange, HttpStatus.FORBIDDEN, "FORBIDDEN",
-                    "Ban khong co quyen thuc hien thao tac nay");
+                    "Bạn không có quyền thực hiện thao tác này");
         }
 
         return chain.filter(withUserHeaders(exchange, claims));
+    }
+
+    private Mono<Void> invalidToken(ServerWebExchange exchange) {
+        return error(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+                "Token không hợp lệ hoặc đã hết hạn");
     }
 
     private Claims parse(String authorization) {

@@ -16,6 +16,6 @@ public class MockPaymentGateway implements PaymentGateway {
     public Result pay(Payment payment) {
         String txnRef = "MOCK-" + payment.bookingCode + "-"
                 + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        return new Result(true, txnRef, "Thanh toan sandbox thanh cong");
+        return new Result(true, txnRef, "Thanh toán sandbox thành công");
     }
 }

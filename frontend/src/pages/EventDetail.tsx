@@ -6,6 +6,8 @@ import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getEvent } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
+const hasStarted = (startAt: string) => Date.now() >= Date.parse(startAt)
+
 export default function EventDetail() {
   const { slug = '' } = useParams()
   const { user } = useAuth()
@@ -22,6 +24,7 @@ export default function EventDetail() {
     return <p className="mx-auto max-w-5xl px-4 py-16 text-rose-600">{getErrorMessage(event.error)}</p>
 
   const data = event.data
+  const started = hasStarted(data.startAt)
   const selected = Object.entries(quantities).filter(([, qty]) => qty > 0)
   const total = data.tickets.reduce((sum, t) => sum + t.price * (quantities[t.id] ?? 0), 0)
 
@@ -32,6 +35,11 @@ export default function EventDetail() {
   }
 
   const submit = async () => {
+    // Re-check here: the event may have started while the page was open.
+    if (hasStarted(data.startAt)) {
+      setError('Sự kiện đã diễn ra, không thể đặt vé')
+      return
+    }
     if (!user) {
       navigate('/login', { state: { from: `/events/${slug}` } })
       return
@@ -97,7 +105,7 @@ export default function EventDetail() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => change(ticket.id, -1, max)}
-                    disabled={qty === 0}
+                    disabled={started || qty === 0}
                     className="size-9 rounded-lg border border-slate-300 font-bold disabled:opacity-40"
                   >
                     −
@@ -105,7 +113,7 @@ export default function EventDetail() {
                   <span className="w-6 text-center font-semibold">{qty}</span>
                   <button
                     onClick={() => change(ticket.id, 1, max)}
-                    disabled={qty >= max}
+                    disabled={started || qty >= max}
                     className="size-9 rounded-lg border border-slate-300 font-bold disabled:opacity-40"
                   >
                     +
@@ -137,11 +145,12 @@ export default function EventDetail() {
             className="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
 
+          {started && <p className="mt-3 text-sm text-amber-700">Sự kiện đã diễn ra, không thể đặt vé.</p>}
           {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
 
           <button
             onClick={submit}
-            disabled={submitting}
+            disabled={submitting || started}
             className="mt-4 w-full rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
           >
             {submitting ? 'Đang giữ chỗ...' : 'Đặt vé (giữ chỗ 10 phút)'}

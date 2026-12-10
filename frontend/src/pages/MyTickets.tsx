@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cancelBooking, getErrorMessage, getTickets, listBookings } from '../lib/api'
+import type { Ticket } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
 export default function MyTickets() {
@@ -39,72 +40,85 @@ export default function MyTickets() {
       )}
 
       <div className="mt-6 space-y-3">
-        {bookings.data?.map((booking) => (
-          <div key={booking.code} className="rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="font-semibold text-slate-900">{booking.code}</p>
-                <p className="text-sm text-slate-600">
-                  {booking.bookingType} · {formatDateTime(booking.createdAt)} · {booking.itemCount} mục
-                </p>
+        {bookings.data?.map((booking) => {
+          // Check-in state is only known once the tickets of this booking have been loaded.
+          const hasCheckedIn = client
+            .getQueryData<Ticket[]>(['tickets', booking.code])
+            ?.some((ticket) => ticket.checkedInAt)
+          return (
+            <div key={booking.code} className="rounded-2xl border border-slate-200 bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-slate-900">{booking.code}</p>
+                  <p className="text-sm text-slate-600">
+                    {booking.bookingType} · {formatDateTime(booking.createdAt)} · {booking.itemCount} mục
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-brand-700">{formatCurrency(booking.totalAmount)}</p>
+                  <p className="text-xs font-medium text-slate-500">{booking.status}</p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="font-bold text-brand-700">{formatCurrency(booking.totalAmount)}</p>
-                <p className="text-xs font-medium text-slate-500">{booking.status}</p>
+
+              <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                {booking.status === 'PENDING' && (
+                  <Link to={`/pay/${booking.code}`} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
+                    Thanh toán
+                  </Link>
+                )}
+                {booking.status === 'CONFIRMED' && (
+                  <button
+                    onClick={() => setOpenCode(openCode === booking.code ? null : booking.code)}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700"
+                  >
+                    {openCode === booking.code ? 'Đóng vé' : 'Xem vé QR'}
+                  </button>
+                )}
+                {(booking.status === 'PENDING' || (booking.status === 'CONFIRMED' && !hasCheckedIn)) && (
+                  <button
+                    disabled={cancel.isPending}
+                    onClick={() => {
+                      if (confirm(`Huỷ đơn ${booking.code}?`)) {
+                        setError('')
+                        cancel.mutate(booking.code)
+                      }
+                    }}
+                    className="rounded-lg border border-rose-200 px-3 py-1.5 font-medium text-rose-600 disabled:opacity-50"
+                  >
+                    Huỷ đơn
+                  </button>
+                )}
               </div>
-            </div>
 
-            <div className="mt-3 flex flex-wrap gap-3 text-sm">
-              {booking.status === 'PENDING' && (
-                <Link to={`/pay/${booking.code}`} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
-                  Thanh toán
-                </Link>
-              )}
-              {booking.status === 'CONFIRMED' && (
-                <button
-                  onClick={() => setOpenCode(openCode === booking.code ? null : booking.code)}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700"
-                >
-                  {openCode === booking.code ? 'Đóng vé' : 'Xem vé QR'}
-                </button>
-              )}
-              {(booking.status === 'PENDING' || booking.status === 'CONFIRMED') && (
-                <button
-                  disabled={cancel.isPending}
-                  onClick={() => {
-                    if (confirm(`Huỷ đơn ${booking.code}?`)) {
-                      setError('')
-                      cancel.mutate(booking.code)
-                    }
-                  }}
-                  className="rounded-lg border border-rose-200 px-3 py-1.5 font-medium text-rose-600 disabled:opacity-50"
-                >
-                  Huỷ đơn
-                </button>
-              )}
-            </div>
-
-            {openCode === booking.code && (
-              <div className="mt-4 rounded-xl bg-slate-50 p-4">
-                {tickets.isLoading && <p className="text-sm text-slate-500">Đang tạo mã QR...</p>}
-                {tickets.data?.map((ticket) => (
-                  <div key={ticket.ticketId} className="mb-4 flex items-center gap-4 last:mb-0">
-                    <img
-                      src={`data:image/png;base64,${ticket.qrPngBase64}`}
-                      alt="QR vé"
-                      className="size-36 rounded-lg bg-white p-2 ring-1 ring-slate-200"
-                    />
-                    <div>
-                      <p className="font-medium text-slate-900">{ticket.itemName}</p>
-                      <p className="text-sm text-slate-600">Số lượng: {ticket.quantity}</p>
-                      <p className="mt-1 text-xs text-slate-500">Xuất trình mã này tại cổng soát vé.</p>
+              {openCode === booking.code && (
+                <div className="mt-4 rounded-xl bg-slate-50 p-4">
+                  {tickets.isLoading && <p className="text-sm text-slate-500">Đang tạo mã QR...</p>}
+                  {tickets.data?.map((ticket) => (
+                    <div key={ticket.ticketId} className="mb-4 flex items-center gap-4 last:mb-0">
+                      <img
+                        src={`data:image/png;base64,${ticket.qrPngBase64}`}
+                        alt="QR vé"
+                        className="size-36 rounded-lg bg-white p-2 ring-1 ring-slate-200"
+                      />
+                      <div>
+                        <p className="font-medium text-slate-900">{ticket.itemName}</p>
+                        <p className="text-sm text-slate-600">Ticket ID: {ticket.ticketId}</p>
+                        <p className="text-sm text-slate-600">Số lượng: {ticket.quantity}</p>
+                        {ticket.checkedInAt ? (
+                          <p className="mt-1 text-xs font-medium text-amber-700">
+                            Đã soát lúc {formatDateTime(ticket.checkedInAt)}
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-xs text-slate-500">Chưa soát. Xuất trình mã này tại cổng soát vé.</p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

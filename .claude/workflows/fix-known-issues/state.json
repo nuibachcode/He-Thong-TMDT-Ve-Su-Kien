@@ -1,0 +1,125 @@
+{
+  "plan_hash": "76e6c8f2373cd98ccf9ee0a990bcaa497234f6898cc7bd2b7f2cb4fe037685ff",
+  "plan_version": 3,
+  "repair_cycles": 0,
+  "revision": 97,
+  "schema_version": 1,
+  "status": "VALIDATING",
+  "tasks": {
+    "DEV-AI": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:38+00:00"
+    },
+    "DEV-AUTH": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:37+00:00"
+    },
+    "DEV-BOOKING": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:37+00:00"
+    },
+    "DEV-CATALOG": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:37+00:00"
+    },
+    "DEV-DOCS": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:38+00:00"
+    },
+    "DEV-FRONTEND": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:38+00:00"
+    },
+    "DEV-MESSAGES": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:38+00:00"
+    },
+    "DEV-REMAIN-BACKEND": {
+      "evidence": [
+        "developer: mvn verify order 21, payment 1, catalog 26, inventory 6, identity 3 exit 0; compose not tested; wrong content-type/method still 500 (out of scope)"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:40:04+00:00"
+    },
+    "DEV-REMAIN-UI": {
+      "evidence": [
+        "developer: npm build/lint, git diff --check exit 0; browser not tested. Ran in parallel with backend task despite CLI read-scope conflict; write scopes disjoint",
+        "developer: npm build/lint, git diff --check exit 0; browser not tested. Ran in parallel with backend task despite CLI read-scope conflict; write scopes disjoint"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:40:04+00:00"
+    },
+    "DEV-SESSION": {
+      "evidence": [
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log",
+        "carried over from plan v2: code unchanged; earlier evidence in events log"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T07:37:38+00:00"
+    },
+    "REVIEW": {
+      "evidence": [
+        "reviewer v3: APPROVED, no blocking findings; N-01 long ticket type names (non-blocking), N-02 docs (fixed afterwards, doc only). Browser unverified"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T08:19:49+00:00"
+    },
+    "TEST-VERIFY": {
+      "evidence": [
+        "tester v3: mvn verify 7 services 95 tests; build/lint/compose/diff exit 0; both smoke pass; e2e 98/98, fail 7/7, new 73/73. Browser NOT_TESTED. New non-blocking D-01 (500 on over-long fields / wrong content type), D-02 (no HTTP timeouts, pre-existing), D-03 (gateway default 500 when upstream down)"
+      ],
+      "retry_count": 0,
+      "status": "COMPLETED",
+      "updated_at": "2026-12-10T08:18:13+00:00"
+    }
+  },
+  "updated_at": "2026-12-10T08:19:49+00:00",
+  "workflow_id": "fix-known-issues"
+}

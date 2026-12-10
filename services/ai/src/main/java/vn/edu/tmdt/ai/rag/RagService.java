@@ -2,6 +2,7 @@ package vn.edu.tmdt.ai.rag;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -79,10 +80,10 @@ public class RagService {
         long start = System.currentTimeMillis();
         String question = rawMessage == null ? "" : rawMessage.trim();
         if (question.isEmpty()) {
-            return Mono.error(ApiException.badRequest("Cau hoi khong duoc de trong"));
+            return Mono.error(ApiException.badRequest("Câu hỏi không được để trống"));
         }
         if (question.length() > 1000) {
-            return Mono.error(ApiException.badRequest("Cau hoi qua dai (toi da 1000 ky tu)"));
+            return Mono.error(ApiException.badRequest("Câu hỏi quá dài (tối đa 1000 ký tự)"));
         }
 
         return rateLimiter.check(identity(userId, guestKey))
@@ -101,7 +102,7 @@ public class RagService {
 
     public Mono<Void> feedback(Long messageId, Long userId, int rating, String comment) {
         if (rating != 1 && rating != -1) {
-            return Mono.error(ApiException.badRequest("Danh gia chi nhan 1 hoac -1"));
+            return Mono.error(ApiException.badRequest("Đánh giá chỉ nhận 1 hoặc -1"));
         }
         return chat.addFeedback(messageId, userId, rating, comment);
     }
@@ -193,14 +194,13 @@ public class RagService {
                     .map(id -> new ChatSessionRow(id, userId, guestKey));
         }
         return chat.findSession(sessionId)
-                .switchIfEmpty(Mono.error(ApiException.notFound("Khong tim thay phien chat")))
+                .switchIfEmpty(Mono.error(ApiException.notFound("Không tìm thấy phiên chat")))
                 .flatMap(session -> {
-                    if (session.userId() != null && !session.userId().equals(userId)) {
-                        return Mono.error(ApiException.forbidden("Ban khong co quyen truy cap phien chat nay"));
-                    }
-                    if (session.userId() == null && session.guestKey() != null && guestKey != null
-                            && !session.guestKey().equals(guestKey)) {
-                        return Mono.error(ApiException.forbidden("Ban khong co quyen truy cap phien chat nay"));
+                    boolean allowed = session.userId() != null
+                            ? session.userId().equals(userId)
+                            : session.guestKey() != null && session.guestKey().equals(guestKey);
+                    if (!allowed) {
+                        return Mono.error(ApiException.forbidden("Bạn không có quyền truy cập phiên chat này"));
                     }
                     return Mono.just(session);
                 });
@@ -214,9 +214,18 @@ public class RagService {
         if (distinctive.isEmpty()) {
             return hits;
         }
+        // Hashing similarity favours long documents repeating common words, so hits whose title names
+        // what was asked about (a destination, a policy) go first; the sort keeps score order otherwise.
         return hits.stream()
                 .filter(hit -> overlap(hit.content(), distinctive) >= 1)
+                .sorted(Comparator.comparingLong((KnowledgeHit hit) -> titleMatches(hit.title(), distinctive))
+                        .reversed())
                 .toList();
+    }
+
+    private long titleMatches(String title, List<String> tokens) {
+        List<String> words = TextNormalizer.tokens(title);
+        return tokens.stream().filter(words::contains).count();
     }
 
     private int overlap(String content, List<String> tokens) {

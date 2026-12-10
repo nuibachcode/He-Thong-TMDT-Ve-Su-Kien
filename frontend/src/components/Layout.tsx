@@ -1,11 +1,21 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../features/auth/auth-context'
 
 export default function Layout() {
-  const { user, logout } = useAuth()
+  const { user, logout, revalidate } = useAuth()
+  const { pathname } = useLocation()
+  const lastPathname = useRef(pathname)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+
+  // Public APIs treat a locked account as a guest, so check the session on navigation.
+  // The first page load is already covered by AuthProvider.
+  useEffect(() => {
+    if (lastPathname.current === pathname) return
+    lastPathname.current = pathname
+    void revalidate()
+  }, [pathname, revalidate])
 
   const navItems = [
     { to: '/', label: 'Trang chủ', end: true },
@@ -132,7 +142,7 @@ export default function Layout() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <p>Đồ án cuối học phần — Hệ thống TMDT vé sự kiện &amp; tour du lịch tích hợp AI/RAG.</p>
-          <p>Spring Boot 4 · React 19 · MySQL</p>
+          <p>Spring Boot 3.5 · React 19 · PostgreSQL · MongoDB</p>
         </div>
       </footer>
     </div>

@@ -49,7 +49,7 @@ public class BookingItem {
 
     BookingItem(Booking booking, String itemType, Booking.Item item) {
         if (item.quantity() < 1 || item.unitPrice().signum() < 0) {
-            throw new IllegalArgumentException("So luong hoac don gia khong hop le");
+            throw new IllegalArgumentException("Số lượng hoặc đơn giá không hợp lệ");
         }
         this.booking = booking;
         this.itemType = itemType;
@@ -62,6 +62,7 @@ public class BookingItem {
     }
 
     public Long getId() { return id; }
+    public Long getRefId() { return refId; }
     public String getItemName() { return itemName; }
     public int getQuantity() { return quantity; }
     public BigDecimal getUnitPrice() { return unitPrice; }

@@ -26,20 +26,20 @@ public class VenueService {
 
     public Venue create(VenueInput input) {
         if (input.name() == null || input.name().isBlank()) {
-            throw AppException.badRequest("Ten dia diem khong duoc de trong");
+            throw AppException.badRequest("Tên địa điểm không được để trống");
         }
         Venue venue = new Venue();
         venue.id = sequence.next("venue");
         venue.name = input.name().trim();
         venue.address = input.address() == null ? "" : input.address().trim();
-        venue.city = input.city() == null || input.city().isBlank() ? "TP. Ho Chi Minh" : input.city().trim();
+        venue.city = input.city() == null || input.city().isBlank() ? "TP. Hồ Chí Minh" : input.city().trim();
         venue.capacity = input.capacity();
         return venues.save(venue);
     }
 
     public void delete(Long id) {
         if (!venues.existsById(id)) {
-            throw AppException.notFound("Khong tim thay dia diem");
+            throw AppException.notFound("Không tìm thấy địa điểm");
         }
         venues.deleteById(id);
     }

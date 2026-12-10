@@ -44,19 +44,19 @@ public class Voucher {
 
     public BigDecimal discountFor(BigDecimal subtotal, Instant now) {
         if (!active) {
-            throw new IllegalStateException("Ma giam gia da bi khoa");
+            throw new IllegalStateException("Mã giảm giá đã bị khoá");
         }
         if (validFrom != null && now.isBefore(validFrom)) {
-            throw new IllegalStateException("Ma giam gia chua co hieu luc");
+            throw new IllegalStateException("Mã giảm giá chưa có hiệu lực");
         }
         if (validTo != null && now.isAfter(validTo)) {
-            throw new IllegalStateException("Ma giam gia da het han");
+            throw new IllegalStateException("Mã giảm giá đã hết hạn");
         }
         if (usageLimit != null && usedCount >= usageLimit) {
-            throw new IllegalStateException("Ma giam gia da het luot su dung");
+            throw new IllegalStateException("Mã giảm giá đã hết lượt sử dụng");
         }
         if (subtotal.compareTo(minOrderAmount) < 0) {
-            throw new IllegalStateException("Don toi thieu " + minOrderAmount + " de dung ma nay");
+            throw new IllegalStateException("Đơn tối thiểu " + minOrderAmount + " để dùng mã này");
         }
 
         BigDecimal discount = "PERCENT".equals(discountType)

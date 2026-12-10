@@ -1,0 +1,524 @@
+{
+  "acceptance_criteria": [
+    "Cả 15 mục có hành vi mới đúng, có test tự động hoặc bằng chứng kiểm tra thủ công.",
+    "mvn verify đạt cho 7 service; npm run build, npm run lint, docker compose config --quiet đạt.",
+    "Trên database mới, smoke-booking.ps1, smoke.ps1 và luồng demo docs/11 vẫn chạy.",
+    "Tài liệu không còn mô tả sai hành vi."
+  ],
+  "assumptions": [
+    "Chạy bằng docker-compose, các service rebuild cùng lúc nên hợp đồng nội bộ mới không cần tương thích ngược.",
+    "Cổng 8081-8086 và /internal chỉ truy cập được trong mạng Docker.",
+    "Sự kiện đã diễn ra khi now >= startAt; lịch tour đã khởi hành khi departureDate <= hôm nay (giờ VN).",
+    "Vẫn cho huỷ đơn nếu nhà tổ chức đã huỷ sự kiện, trừ vé đã soát.",
+    "Có đơn CONFIRMED là được đánh giá; đánh giá cũ giữ lại.",
+    "Image PowerShell chạy được trên máy này; chưa kiểm chứng."
+  ],
+  "constraints": [
+    "Giữ kiến trúc hiện tại: mỗi service sở hữu dữ liệu, giao tiếp qua REST /internal hoặc RabbitMQ.",
+    "Không thêm dependency mới, không migration phá huỷ, không xoá hay sửa volume hiện có.",
+    "AI_PROVIDER=mock phải chạy offline.",
+    "Không đọc .env hoặc .env.example.",
+    "Không commit, push, deploy.",
+    "Response và mã lỗi theo docs/10-quy-uoc-code.md.",
+    "Không nới lỏng hoặc xoá test hiện có.",
+    "Host chỉ có Java 17, không có Maven: chạy Maven trong container maven:3.9-eclipse-temurin-21; cần user bật Docker Desktop."
+  ],
+  "plan_version": 2,
+  "requirement_summary": "Sửa 15 lỗi TicketGo: huỷ vé đã soát hoặc đã qua ngày; lộ lịch sử chat khách; sửa nội dung đã duyệt không cần duyệt lại; thiếu validate giá và số lượng; tài khoản bị khoá vẫn dùng JWT; đặt vé quá khứ và seed cũ; thiếu endpoint AI describe; quét QR sai; Vé của tôi thiếu ticket ID; AI chỉ index seed; đánh giá không cần mua; tìm tour không theo điểm đến; không refresh danh sách tour; footer sai; thông báo lỗi không dấu. Cập nhật tài liệu.",
+  "risks": [
+    "Sửa trường quan trọng đưa nội dung về PENDING: tạm ẩn và ngừng bán; admin từ chối thì không quay về bản cũ.",
+    "Gateway gọi identity cho mỗi request có token: thêm độ trễ; identity down làm API cần đăng nhập trả 503.",
+    "Volume cũ giữ seed ngày cố định: một phần đã quá hạn, đêm nhạc demo quá hạn sau 2026-12-20.",
+    "AI đổi sang dữ liệu catalog nên câu trả lời demo có thể khác, phải kiểm tra lại.",
+    "AI phụ thuộc catalog khi reindex; catalog chưa sẵn sàng thì giữ index cũ và retry.",
+    "BarcodeDetector không có trên mọi trình duyệt; vẫn giữ nhập tay.",
+    "Diff lớn hơn quy ước PR 400 dòng."
+  ],
+  "schema_version": 1,
+  "scope": {
+    "read": [
+      "services",
+      "frontend/src",
+      "frontend/package.json",
+      "frontend/package-lock.json",
+      "scripts",
+      "docs",
+      "README.md",
+      "docker-compose.yml"
+    ],
+    "write": [
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/CatalogService.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/config/DataSeeder.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/ReviewService.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/OrderClient.java",
+      "services/catalog/src/main/resources/application.yml",
+      "services/catalog/src/test/java/vn/edu/tmdt/catalog/service/ReviewServiceTest.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/service/BookingService.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/client/CatalogClient.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/client/InventoryClient.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/domain/BookingItem.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/repository/BookingRepository.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/web/InternalBookingController.java",
+      "services/inventory/src/main/java/vn/edu/tmdt/inventory/service/InventoryService.java",
+      "services/inventory/src/main/java/vn/edu/tmdt/inventory/repository/TicketRepository.java",
+      "services/inventory/src/main/java/vn/edu/tmdt/inventory/web/CheckinController.java",
+      "services/order/src/test/java/vn/edu/tmdt/order/service/BookingServiceTest.java",
+      "services/inventory/src/test/java/vn/edu/tmdt/inventory/service/InventoryServiceTest.java",
+      "docker-compose.yml",
+      "services/gateway/src/main/java/vn/edu/tmdt/gateway/JwtAuthFilter.java",
+      "services/gateway/src/main/java/vn/edu/tmdt/gateway/UserStatusClient.java",
+      "services/gateway/src/test/java/vn/edu/tmdt/gateway/JwtAuthFilterTest.java",
+      "services/identity/src/main/java/vn/edu/tmdt/identity/web/InternalUserController.java",
+      "services/catalog/src/test/java/vn/edu/tmdt/catalog/service/CatalogServiceTest.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/InternalCatalogController.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/ingest/IngestService.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/mq/CatalogEventListener.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/config/DataInitializer.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/config/AiProperties.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/recommendation/RecommendationService.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/domain/TourCard.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/rag/RagService.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/ingest/CatalogClient.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/web/OrganizerAiController.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/rag/DescriptionService.java",
+      "services/ai/src/test/java/vn/edu/tmdt/ai/rag/RagServiceTest.java",
+      "services/ai/src/test/java/vn/edu/tmdt/ai/ingest/IngestServiceTest.java",
+      "services/ai/src/main/resources/application.yml",
+      "frontend/src/lib/api.ts",
+      "frontend/src/pages/Organizer.tsx",
+      "frontend/src/pages/MyTickets.tsx",
+      "frontend/src/pages/EventDetail.tsx",
+      "frontend/src/pages/Tours.tsx",
+      "frontend/src/components/Layout.tsx",
+      "services/identity/src/main/java/vn/edu/tmdt/identity/web/AdminUserController.java",
+      "services/identity/src/main/java/vn/edu/tmdt/identity/web/AuthController.java",
+      "services/identity/src/main/java/vn/edu/tmdt/identity/service/AuthService.java",
+      "services/identity/src/main/java/vn/edu/tmdt/identity/common/GlobalExceptionHandler.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/VenueService.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/common/GlobalExceptionHandler.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/AdminCatalogController.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/OrganizerCatalogController.java",
+      "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/ReviewController.java",
+      "services/inventory/src/main/java/vn/edu/tmdt/inventory/common/GlobalExceptionHandler.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/domain/Booking.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/domain/Voucher.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/web/BookingController.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/web/AdminVoucherController.java",
+      "services/order/src/main/java/vn/edu/tmdt/order/common/GlobalExceptionHandler.java",
+      "services/payment/src/main/java/vn/edu/tmdt/payment/client/OrderClient.java",
+      "services/payment/src/main/java/vn/edu/tmdt/payment/service/PaymentService.java",
+      "services/payment/src/main/java/vn/edu/tmdt/payment/web/PaymentController.java",
+      "services/payment/src/main/java/vn/edu/tmdt/payment/common/GlobalExceptionHandler.java",
+      "services/payment/src/main/java/vn/edu/tmdt/payment/gateway/MockPaymentGateway.java",
+      "services/payment/src/main/java/vn/edu/tmdt/payment/gateway/VnpaySandboxGateway.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/web/AiController.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/cache/RateLimiter.java",
+      "services/ai/src/main/java/vn/edu/tmdt/ai/common/GlobalExceptionHandler.java",
+      "README.md",
+      "docs/09-kien-truc-microservices.md",
+      "docs/10-quy-uoc-code.md",
+      "docs/12-chuc-nang-va-huong-dan-chay.md",
+      "scripts/smoke-booking.ps1",
+      "frontend/src/features/auth/auth-context.tsx",
+      "services/order/src/main/java/vn/edu/tmdt/order/domain/BookingPrice.java"
+    ]
+  },
+  "tasks": [
+    {
+      "acceptance_criteria": [
+        "Huỷ đơn có vé đã soát hoặc đã qua ngày trả 409; đơn, tồn kho, voucher và vé không đổi.",
+        "Đặt vé quá khứ trả 409 và không tạo hold.",
+        "Soát bằng payload QR của vé cũ và mới thành công đúng một lần.",
+        "Chỉ user có đơn CONFIRMED mới đánh giá được.",
+        "Database mới không có mục seed quá hạn."
+      ],
+      "complexity": "high",
+      "dependencies": [],
+      "expected_files": [
+        "services/order/src/test/java/vn/edu/tmdt/order/service/BookingServiceTest.java",
+        "services/inventory/src/test/java/vn/edu/tmdt/inventory/service/InventoryServiceTest.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/OrderClient.java"
+      ],
+      "interfaces_resolved": true,
+      "objective": "(1) Catalog ItemMeta thêm Instant startsAt (vé: event.startAt; lịch tour: 00:00 ngày khởi hành giờ VN, null nếu thiếu); order CatalogClient.ItemMeta khớp theo. (2) BookingService.create trả 409 nếu startsAt đã qua. (3) cancel: đơn CANCELLED/EXPIRED vẫn idempotent; PENDING luôn huỷ được; CONFIRMED tra catalog theo bookingType và refId (thêm BookingItem.getRefId), trả 409 nếu thiếu metadata hoặc có mục đã diễn ra mà nội dung chưa CANCELLED. (4) InventoryService.release khoá ticket (PESSIMISTIC_WRITE), trả 409 trước mọi thay đổi nếu có checkedInAt; order InventoryClient chuyển tiếp message 409, đọc body bằng UTF-8. (5) CheckinRequest thêm qrPayload tuỳ chọn (TICKET|bookingCode|holdId|...), tìm ticket theo prefix, giữ kiểm tra chủ sở hữu và soát một lần; dạng bookingCode + ticketId không đổi. (6) Order thêm GET /internal/bookings/purchased?userId&bookingType&refIds (chỉ đơn CONFIRMED). Catalog thêm OrderClient; ReviewService trả 403 nếu chưa mua, 404 nếu không có đối tượng, từ chối nếu order không phản hồi. Thêm app.services.order-url và env ORDER_URL cho catalog, không thêm depends_on. (7) DataSeeder dùng ngày tương đối (sự kiện +30, +14, +10, +60; lịch tour +9 đến +50); excluded của tour Phú Quốc ghi rõ vé máy bay.",
+      "parallel_eligible": true,
+      "read_scope": [
+        "services/order",
+        "services/inventory",
+        "services/catalog",
+        "docker-compose.yml"
+      ],
+      "required_validation": [
+        "mvn verify cho order, inventory, catalog",
+        "docker compose config --quiet"
+      ],
+      "role": "developer",
+      "task_id": "DEV-BOOKING",
+      "title": "Quy tắc đặt, huỷ, soát vé và đánh giá (mục 1, 6, 8 backend, 11)",
+      "write_scope": [
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/CatalogService.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/config/DataSeeder.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/ReviewService.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/OrderClient.java",
+        "services/catalog/src/main/resources/application.yml",
+        "services/catalog/src/test/java/vn/edu/tmdt/catalog/service/ReviewServiceTest.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/service/BookingService.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/client/CatalogClient.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/client/InventoryClient.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/domain/BookingItem.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/repository/BookingRepository.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/web/InternalBookingController.java",
+        "services/inventory/src/main/java/vn/edu/tmdt/inventory/service/InventoryService.java",
+        "services/inventory/src/main/java/vn/edu/tmdt/inventory/repository/TicketRepository.java",
+        "services/inventory/src/main/java/vn/edu/tmdt/inventory/web/CheckinController.java",
+        "services/order/src/test/java/vn/edu/tmdt/order/service/BookingServiceTest.java",
+        "services/inventory/src/test/java/vn/edu/tmdt/inventory/service/InventoryServiceTest.java",
+        "docker-compose.yml"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Token của tài khoản bị khoá nhận 401 ở request kế tiếp; mở khoá thì dùng lại được.",
+        "Header X-User-* giả vẫn bị xoá; 401 và 403 theo role không đổi."
+      ],
+      "complexity": "medium",
+      "dependencies": [],
+      "expected_files": [
+        "services/gateway/src/main/java/vn/edu/tmdt/gateway/UserStatusClient.java",
+        "services/gateway/src/test/java/vn/edu/tmdt/gateway/JwtAuthFilterTest.java"
+      ],
+      "interfaces_resolved": true,
+      "objective": "Identity thêm GET /internal/users/{id}/active trả {active} (false nếu không tồn tại). Gateway thêm UserStatusClient (WebClient có sẵn, app.services.identity-uri, timeout khoảng 2s, không cache). JwtAuthFilter: API cần đăng nhập trả 401 nếu inactive, 503 nếu không kiểm tra được; API public thì bỏ header X-User-* và đi tiếp như khách. Chỉ bắt lỗi của bước tra cứu, không bọc chain.filter.",
+      "parallel_eligible": true,
+      "read_scope": [
+        "services/gateway",
+        "services/identity"
+      ],
+      "required_validation": [
+        "mvn verify cho gateway, identity"
+      ],
+      "role": "developer",
+      "task_id": "DEV-AUTH",
+      "title": "Khoá tài khoản có hiệu lực ngay (mục 5)",
+      "write_scope": [
+        "services/gateway/src/main/java/vn/edu/tmdt/gateway/JwtAuthFilter.java",
+        "services/gateway/src/main/java/vn/edu/tmdt/gateway/UserStatusClient.java",
+        "services/gateway/src/test/java/vn/edu/tmdt/gateway/JwtAuthFilterTest.java",
+        "services/identity/src/main/java/vn/edu/tmdt/identity/web/InternalUserController.java"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Sửa giá nội dung đã duyệt chuyển PENDING; gửi lại giá trị cũ giữ PUBLISHED.",
+        "Dữ liệu sai trả 400 và không lưu gì.",
+        "Tìm theo điểm đến ra tour."
+      ],
+      "complexity": "medium",
+      "dependencies": [
+        "DEV-BOOKING"
+      ],
+      "expected_files": [
+        "services/catalog/src/test/java/vn/edu/tmdt/catalog/service/CatalogServiceTest.java"
+      ],
+      "interfaces_resolved": true,
+      "objective": "(3) Nội dung PUBLISHED đổi giá trị thật ở title, description, hạng vé, startAt, endAt, venueName, address, city, destination, departureCity, số ngày/đêm, basePrice, included, excluded, schedules thì chuyển PENDING; category, coverImageUrl, highlights giữ trạng thái; so BigDecimal bằng compareTo, Instant cắt về millis. (4) Validate trước khi lưu: title 1-200 ký tự; giá 0..9999999999; quota, seatsTotal, maxPerOrder >= 1; quota mới không thấp hơn số đã bán; durationDays >= 1, durationNights >= 0; có departureDate; returnDate >= departureDate; endAt > startAt; ngày mới hoặc bị đổi phải ở tương lai; phần tử null trả 400. (12) q khớp title hoặc destination.",
+      "parallel_eligible": false,
+      "read_scope": [
+        "services/catalog"
+      ],
+      "required_validation": [
+        "mvn verify cho catalog"
+      ],
+      "role": "developer",
+      "task_id": "DEV-CATALOG",
+      "title": "Duyệt lại khi sửa, validate, tìm tour theo điểm đến (mục 3, 4, 12)",
+      "write_scope": [
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/CatalogService.java",
+        "services/catalog/src/test/java/vn/edu/tmdt/catalog/service/CatalogServiceTest.java"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Đọc phiên khách thiếu hoặc sai X-Guest-Key trả 403.",
+        "Describe chạy được với mock offline.",
+        "Nội dung mới duyệt xuất hiện trong chat và gợi ý; nội dung bị ẩn hoặc xoá biến mất.",
+        "Catalog không phản hồi không làm mất index."
+      ],
+      "complexity": "high",
+      "dependencies": [
+        "DEV-CATALOG"
+      ],
+      "expected_files": [
+        "services/ai/src/main/java/vn/edu/tmdt/ai/ingest/CatalogClient.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/web/OrganizerAiController.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/rag/DescriptionService.java",
+        "services/ai/src/test/java/vn/edu/tmdt/ai/rag/RagServiceTest.java",
+        "services/ai/src/test/java/vn/edu/tmdt/ai/ingest/IngestServiceTest.java"
+      ],
+      "interfaces_resolved": true,
+      "objective": "(2) resolveSession: phiên không có userId chỉ truy cập được khi guestKey lưu khác null và bằng header. (7) OrganizerAiController POST /api/organizer/ai/describe, body {destination, days, interests}, trả {description}; role ORGANIZER/ADMIN; destination bắt buộc, days 1-30; áp RateLimiter; mock dùng template không bịa giá; gemini lỗi thì dùng template. (10) Catalog thêm GET /internal/content/published trả {events, tours} đầy đủ. AI thêm CatalogClient (WebClient, 5MB, timeout), env CATALOG_URL, app.services.catalog-url, depends_on catalog service_started. IngestService lấy event/tour từ catalog, policies từ seed, tags và popularity theo slug từ seed hoặc suy ra; cắt title và url theo cột 300. Fetch lỗi thì giữ index và card cũ; thành công thì thay toàn bộ card. Startup luôn reindex có retry (bỏ reindexOnStart, syncCards). Listener gộp yêu cầu đến khi đang chạy. RecommendationService bỏ fallback seed, lọc mục đã qua ngày (TourCard thêm departureDates).",
+      "parallel_eligible": false,
+      "read_scope": [
+        "services/ai",
+        "services/catalog",
+        "docker-compose.yml"
+      ],
+      "required_validation": [
+        "mvn verify cho ai, catalog",
+        "docker compose config --quiet"
+      ],
+      "role": "developer",
+      "task_id": "DEV-AI",
+      "title": "AI: bảo vệ phiên chat, viết mô tả, index dữ liệu catalog thật (mục 2, 7, 10)",
+      "write_scope": [
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/CatalogService.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/InternalCatalogController.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/ingest/IngestService.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/mq/CatalogEventListener.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/config/DataInitializer.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/config/AiProperties.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/recommendation/RecommendationService.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/domain/TourCard.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/rag/RagService.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/ingest/CatalogClient.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/web/OrganizerAiController.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/rag/DescriptionService.java",
+        "services/ai/src/test/java/vn/edu/tmdt/ai/rag/RagServiceTest.java",
+        "services/ai/src/test/java/vn/edu/tmdt/ai/ingest/IngestServiceTest.java",
+        "services/ai/src/main/resources/application.yml",
+        "docker-compose.yml"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Các hành vi mục 7, 8, 9, 13, 14 đúng trên trình duyệt.",
+        "Không đặt được mục quá hạn từ giao diện."
+      ],
+      "complexity": "medium",
+      "dependencies": [
+        "DEV-AI",
+        "DEV-AUTH"
+      ],
+      "expected_files": [
+        "frontend/src/pages/Organizer.tsx",
+        "frontend/src/pages/MyTickets.tsx"
+      ],
+      "interfaces_resolved": true,
+      "objective": "Organizer: quét QR prefix TICKET| thì điền mã đơn, giữ và gửi qrPayload (không bắt buộc ticketId), sửa tay thì bỏ payload; describe dùng destination và days của form tour nếu ô riêng trống; tạo tour invalidate org-tours; sửa tên mà status trả về PENDING thì báo chờ duyệt. MyTickets: hiện Ticket ID, trạng thái và thời điểm soát (thêm checkedInAt vào type), ẩn nút huỷ khi biết có vé đã soát. EventDetail và TourDetail: chặn đặt mục đã qua ngày theo giờ VN, tour chọn mặc định lịch còn hiệu lực đầu tiên. Footer: Spring Boot 3.5 · React 19 · PostgreSQL · MongoDB. Thêm dấu cho thông báo dự phòng trong api.ts.",
+      "parallel_eligible": true,
+      "read_scope": [
+        "frontend/src",
+        "frontend/package.json"
+      ],
+      "required_validation": [
+        "cd frontend && npm ci && npm run build && npm run lint"
+      ],
+      "role": "developer",
+      "task_id": "DEV-FRONTEND",
+      "title": "Giao diện (mục 7, 8, 9, 13, 14 và phần UI của 3, 6)",
+      "write_scope": [
+        "frontend/src/lib/api.ts",
+        "frontend/src/pages/Organizer.tsx",
+        "frontend/src/pages/MyTickets.tsx",
+        "frontend/src/pages/EventDetail.tsx",
+        "frontend/src/pages/Tours.tsx",
+        "frontend/src/components/Layout.tsx"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Thông báo lỗi hiển thị có dấu, kể cả khi đi qua nhiều service.",
+        "Chỉ chuỗi thay đổi, trừ cách đọc UTF-8."
+      ],
+      "complexity": "low",
+      "dependencies": [
+        "DEV-AI",
+        "DEV-AUTH"
+      ],
+      "expected_files": [
+        "services/payment/src/main/java/vn/edu/tmdt/payment/client/OrderClient.java"
+      ],
+      "interfaces_resolved": true,
+      "objective": "Thêm dấu cho mọi chuỗi người dùng nhìn thấy (exception, ApiResponse message, GlobalExceptionHandler, JSON lỗi gateway, exception domain, kết quả cổng thanh toán, giá trị mặc định). Không đổi log, mã lỗi, status. payment OrderClient đọc body lỗi bằng UTF-8; rà mọi chỗ chuyển tiếp message giữa service.",
+      "parallel_eligible": true,
+      "read_scope": [
+        "services"
+      ],
+      "required_validation": [
+        "mvn verify cho cả 7 service"
+      ],
+      "role": "developer",
+      "task_id": "DEV-MESSAGES",
+      "title": "Thông báo tiếng Việt có dấu (mục 15)",
+      "write_scope": [
+        "services/gateway/src/main/java/vn/edu/tmdt/gateway/JwtAuthFilter.java",
+        "services/identity/src/main/java/vn/edu/tmdt/identity/web/AdminUserController.java",
+        "services/identity/src/main/java/vn/edu/tmdt/identity/web/AuthController.java",
+        "services/identity/src/main/java/vn/edu/tmdt/identity/service/AuthService.java",
+        "services/identity/src/main/java/vn/edu/tmdt/identity/common/GlobalExceptionHandler.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/CatalogService.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/ReviewService.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/service/VenueService.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/common/GlobalExceptionHandler.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/AdminCatalogController.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/OrganizerCatalogController.java",
+        "services/catalog/src/main/java/vn/edu/tmdt/catalog/web/ReviewController.java",
+        "services/inventory/src/main/java/vn/edu/tmdt/inventory/service/InventoryService.java",
+        "services/inventory/src/main/java/vn/edu/tmdt/inventory/common/GlobalExceptionHandler.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/service/BookingService.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/client/InventoryClient.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/domain/Booking.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/domain/BookingItem.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/domain/Voucher.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/web/BookingController.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/web/AdminVoucherController.java",
+        "services/order/src/main/java/vn/edu/tmdt/order/common/GlobalExceptionHandler.java",
+        "services/payment/src/main/java/vn/edu/tmdt/payment/client/OrderClient.java",
+        "services/payment/src/main/java/vn/edu/tmdt/payment/service/PaymentService.java",
+        "services/payment/src/main/java/vn/edu/tmdt/payment/web/PaymentController.java",
+        "services/payment/src/main/java/vn/edu/tmdt/payment/common/GlobalExceptionHandler.java",
+        "services/payment/src/main/java/vn/edu/tmdt/payment/gateway/MockPaymentGateway.java",
+        "services/payment/src/main/java/vn/edu/tmdt/payment/gateway/VnpaySandboxGateway.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/ingest/IngestService.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/rag/RagService.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/web/AiController.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/web/OrganizerAiController.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/rag/DescriptionService.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/cache/RateLimiter.java",
+        "services/ai/src/main/java/vn/edu/tmdt/ai/common/GlobalExceptionHandler.java"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Tài liệu khớp hành vi mới, không ghi kết quả kiểm thử chưa chạy."
+      ],
+      "complexity": "low",
+      "dependencies": [
+        "DEV-FRONTEND",
+        "DEV-MESSAGES"
+      ],
+      "expected_files": [
+        "docs/12-chuc-nang-va-huong-dan-chay.md",
+        "scripts/smoke-booking.ps1"
+      ],
+      "interfaces_resolved": true,
+      "objective": "README, docs/09 (nguồn index, phụ thuộc mới, điều kiện huỷ), docs/10 (X-Guest-Key bắt buộc để đọc phiên khách), docs/12 (bảng chức năng và mục 1.7, ghi rõ volume cũ còn seed quá hạn). smoke-booking.ps1 thêm kiểm tra huỷ đơn đã soát trả 409 và đánh giá chưa mua trả 403.",
+      "parallel_eligible": false,
+      "read_scope": [
+        "docs",
+        "README.md",
+        "scripts"
+      ],
+      "required_validation": [
+        "Đối chiếu từng claim đã sửa với mã nguồn"
+      ],
+      "role": "developer",
+      "task_id": "DEV-DOCS",
+      "title": "Cập nhật tài liệu và smoke script",
+      "write_scope": [
+        "README.md",
+        "docs/09-kien-truc-microservices.md",
+        "docs/10-quy-uoc-code.md",
+        "docs/12-chuc-nang-va-huong-dan-chay.md",
+        "scripts/smoke-booking.ps1"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Tài khoản bị khoá được tự đăng xuất ở lần gọi API kế tiếp.",
+        "Service tài khoản tạm lỗi không làm mất phiên.",
+        "401 do không sở hữu đơn không làm đăng xuất."
+      ],
+      "complexity": "low",
+      "dependencies": [
+        "DEV-DOCS"
+      ],
+      "expected_files": [
+        "frontend/src/lib/api.ts",
+        "frontend/src/features/auth/auth-context.tsx",
+        "services/order/src/main/java/vn/edu/tmdt/order/domain/BookingPrice.java"
+      ],
+      "interfaces_resolved": true,
+      "objective": "On 401 for a request sent with a token (not login/register), confirm with GET /auth/me and log out only if that is also 401. On page load keep the token when fetchMe fails for any reason other than 401 (e.g. 503, network) and recover without a new login. Add diacritics to the remaining message in BookingPrice. Update the limitations section of docs/12.",
+      "parallel_eligible": false,
+      "read_scope": [
+        "frontend/src",
+        "services",
+        "docs"
+      ],
+      "required_validation": [
+        "cd frontend && npm run build && npm run lint",
+        "mvn verify cho order"
+      ],
+      "role": "developer",
+      "task_id": "DEV-SESSION",
+      "title": "Giao diện xử lý tài khoản bị khoá; thông báo còn sót",
+      "write_scope": [
+        "frontend/src/lib/api.ts",
+        "frontend/src/features/auth/auth-context.tsx",
+        "services/order/src/main/java/vn/edu/tmdt/order/domain/BookingPrice.java",
+        "docs/12-chuc-nang-va-huong-dan-chay.md"
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Mọi check bắt buộc đạt kèm output thật; check không chạy được ghi rõ lý do."
+      ],
+      "complexity": "high",
+      "dependencies": [
+        "DEV-SESSION"
+      ],
+      "expected_files": [],
+      "interfaces_resolved": true,
+      "objective": "mvn verify 7 service trong container maven:3.9-eclipse-temurin-21; npm ci, build, lint; docker compose config --quiet. Dừng stack chính (không dùng -v), chạy stack riêng docker compose -p ticketgo-verify up -d --build (volume mới). Chạy smoke-booking.ps1 và smoke.ps1 bằng image mcr.microsoft.com/powershell trên network ticketgo-verify_ticketgo; nếu image không chạy thì tái hiện bằng curl và báo rõ. Kiểm tra thủ công: khoá user, phiên chat khách, duyệt lại, AI thấy nội dung mới, 4 câu hỏi demo, quét QR trên Chrome. Chỉ xoá volume ticketgo-verify khi user đồng ý.",
+      "parallel_eligible": false,
+      "read_scope": [
+        "services",
+        "frontend/src",
+        "scripts",
+        "docs",
+        "docker-compose.yml"
+      ],
+      "required_validation": [
+        "mvn verify 7 service",
+        "npm run build và npm run lint",
+        "smoke-booking.ps1 và smoke.ps1 trên database mới",
+        "Kịch bản thủ công cho mục 2, 3, 5, 8, 10"
+      ],
+      "role": "tester",
+      "task_id": "TEST-VERIFY",
+      "title": "Build, test và smoke đầu cuối",
+      "write_scope": []
+    },
+    {
+      "acceptance_criteria": [
+        "APPROVED và không còn finding blocking."
+      ],
+      "complexity": "medium",
+      "dependencies": [
+        "TEST-VERIFY"
+      ],
+      "expected_files": [],
+      "interfaces_resolved": true,
+      "objective": "Review diff, tập trung: race huỷ và soát vé, fail-closed khi service phụ thuộc lỗi, filter reactive của gateway, quyền phiên chat, quy tắc duyệt lại, reindex không mất dữ liệu, không vượt scope.",
+      "parallel_eligible": false,
+      "read_scope": [
+        "services",
+        "frontend/src",
+        "scripts",
+        "docs",
+        "README.md",
+        "docker-compose.yml"
+      ],
+      "required_validation": [
+        "Đối chiếu diff với 15 mục và bằng chứng của tester"
+      ],
+      "role": "reviewer",
+      "task_id": "REVIEW",
+      "title": "Review độc lập",
+      "write_scope": []
+    }
+  ],
+  "unresolved_decisions": [],
+  "workflow_id": "fix-known-issues"
+}

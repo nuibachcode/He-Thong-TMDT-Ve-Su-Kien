@@ -14,13 +14,20 @@ import vn.edu.tmdt.identity.domain.UserRepository;
 @Service
 public class AuthService {
 
-    public record RegisterRequest(@Email @NotBlank String email,
-                                  @NotBlank @Size(min = 8, max = 72) String password,
-                                  @NotBlank String fullName,
+    private static final String EMAIL_INVALID = "Email không hợp lệ";
+    private static final String EMAIL_REQUIRED = "Vui lòng nhập email";
+    private static final String NAME_REQUIRED = "Vui lòng nhập họ tên";
+    private static final String PASSWORD_LENGTH = "Mật khẩu phải có từ 8 đến 72 ký tự";
+
+    public record RegisterRequest(@Email(message = EMAIL_INVALID) @NotBlank(message = EMAIL_REQUIRED) String email,
+                                  @NotBlank(message = "Vui lòng nhập mật khẩu")
+                                  @Size(min = 8, max = 72, message = PASSWORD_LENGTH) String password,
+                                  @NotBlank(message = NAME_REQUIRED) String fullName,
                                   String phone) {
     }
 
-    public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {
+    public record LoginRequest(@Email(message = EMAIL_INVALID) @NotBlank(message = EMAIL_REQUIRED) String email,
+                               @NotBlank(message = "Vui lòng nhập mật khẩu") String password) {
     }
 
     public record UserView(Long id, String email, String fullName, String phone, String role,
@@ -30,11 +37,12 @@ public class AuthService {
     public record AuthView(String accessToken, String tokenType, long expiresIn, UserView user) {
     }
 
-    public record UpdateProfileRequest(@NotBlank String fullName, String phone) {
+    public record UpdateProfileRequest(@NotBlank(message = NAME_REQUIRED) String fullName, String phone) {
     }
 
-    public record ChangePasswordRequest(@NotBlank String currentPassword,
-                                        @NotBlank @Size(min = 8, max = 72) String newPassword) {
+    public record ChangePasswordRequest(@NotBlank(message = "Vui lòng nhập mật khẩu hiện tại") String currentPassword,
+                                        @NotBlank(message = "Vui lòng nhập mật khẩu mới")
+                                        @Size(min = 8, max = 72, message = PASSWORD_LENGTH) String newPassword) {
     }
 
     private final UserRepository users;
@@ -51,7 +59,7 @@ public class AuthService {
     public AuthView register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
         if (users.existsByEmailIgnoreCase(email)) {
-            throw AppException.conflict("Email da duoc dang ky");
+            throw AppException.conflict("Email đã được đăng ký");
         }
         User user = new User();
         user.email = email;
@@ -67,12 +75,12 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthView login(LoginRequest request) {
         User user = users.findByEmailIgnoreCase(request.email().trim())
-                .orElseThrow(() -> AppException.unauthorized("Email hoac mat khau khong dung"));
+                .orElseThrow(() -> AppException.unauthorized("Email hoặc mật khẩu không đúng"));
         if (!user.enabled) {
-            throw AppException.forbidden("Tai khoan da bi khoa");
+            throw AppException.forbidden("Tài khoản đã bị khoá");
         }
         if (!encoder.matches(request.password(), user.password)) {
-            throw AppException.unauthorized("Email hoac mat khau khong dung");
+            throw AppException.unauthorized("Email hoặc mật khẩu không đúng");
         }
         return auth(user);
     }
@@ -95,7 +103,7 @@ public class AuthService {
     public void changePassword(String email, ChangePasswordRequest request) {
         User user = requireByEmail(email);
         if (!encoder.matches(request.currentPassword(), user.password)) {
-            throw AppException.badRequest("Mat khau hien tai khong dung");
+            throw AppException.badRequest("Mật khẩu hiện tại không đúng");
         }
         user.password = encoder.encode(request.newPassword());
         users.save(user);
@@ -113,10 +121,10 @@ public class AuthService {
 
     private User requireByEmail(String email) {
         if (email == null || email.isBlank()) {
-            throw AppException.unauthorized("Ban can dang nhap");
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
         return users.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> AppException.unauthorized("Khong tim thay nguoi dung"));
+                .orElseThrow(() -> AppException.unauthorized("Không tìm thấy người dùng"));
     }
 
     private AuthView auth(User user) {

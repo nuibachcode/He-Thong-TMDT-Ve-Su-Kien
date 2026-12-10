@@ -6,41 +6,38 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
+import reactor.util.retry.Retry;
 import vn.edu.tmdt.ai.ingest.IngestService;
-import vn.edu.tmdt.ai.ingest.SeedLoader;
 
+/**
+ * Always rebuilds the index on startup, in the background. The previous index stays in use until
+ * the catalog answers.
+ */
 @Component
 public class DataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
+    private static final Duration FIRST_RETRY = Duration.ofSeconds(5);
+    private static final Duration MAX_RETRY = Duration.ofSeconds(60);
+    /** The catalog serves requests before its demo seeding finishes, so look again a few times. */
+    private static final int MAX_INCOMPLETE_RUNS = 12;
 
-    private final SeedLoader seedLoader;
     private final IngestService ingest;
-    private final AiProperties properties;
 
-    public DataInitializer(SeedLoader seedLoader, IngestService ingest, AiProperties properties) {
-        this.seedLoader = seedLoader;
+    public DataInitializer(IngestService ingest) {
         this.ingest = ingest;
-        this.properties = properties;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        try {
-            seedLoader.load()
-                    .flatMap(seed -> ingest.countForCurrentProvider()
-                            .flatMap(count -> {
-                                if (count == 0 || properties.reindexOnStart()) {
-                                    log.info("Chua co index cho provider hien tai hoac bat reindex-on-start, bat dau ingest...");
-                                    return ingest.reindexAll();
-                                }
-                                return ingest.syncCards().thenReturn(count.intValue());
-                            }))
-                    .doOnSuccess(count -> log.info("AI service san sang: {} chunk, provider={}",
-                            count, ingest.provider()))
-                    .block(Duration.ofMinutes(5));
-        } catch (Exception ex) {
-            log.error("Khoi tao du lieu AI that bai, service van chay o muc suy giam: {}", ex.getMessage(), ex);
-        }
+        ingest.reindex()
+                .retryWhen(Retry.backoff(Long.MAX_VALUE, FIRST_RETRY).maxBackoff(MAX_RETRY))
+                .repeatWhen(completed -> completed.delayElements(FIRST_RETRY))
+                .takeUntil(IngestService.Summary::complete)
+                .take(MAX_INCOMPLETE_RUNS)
+                .subscribe(
+                        summary -> log.info("AI service san sang: {} chunk, provider={}",
+                                summary.chunks(), ingest.provider()),
+                        error -> log.error("Khoi tao du lieu AI that bai: {}", error.getMessage(), error));
     }
 }

@@ -40,22 +40,22 @@ public class AdminVoucherController {
     @PostMapping
     public ApiResponse<Voucher> create(@RequestBody VoucherInput input) {
         if (input.code() == null || input.code().isBlank()) {
-            throw AppException.badRequest("Ma voucher khong duoc de trong");
+            throw AppException.badRequest("Mã voucher không được để trống");
         }
         String code = input.code().trim().toUpperCase();
         if (vouchers.findByCodeIgnoreCase(code).isPresent()) {
-            throw AppException.conflict("Ma voucher da ton tai");
+            throw AppException.conflict("Mã voucher đã tồn tại");
         }
         String type = input.discountType() == null ? "PERCENT" : input.discountType().trim().toUpperCase();
         if (!"PERCENT".equals(type) && !"FIXED".equals(type)) {
-            throw AppException.badRequest("Loai giam gia chi nhan PERCENT hoac FIXED");
+            throw AppException.badRequest("Loại giảm giá chỉ nhận PERCENT hoặc FIXED");
         }
         if (input.discountValue() == null || input.discountValue().compareTo(BigDecimal.ZERO) <= 0) {
-            throw AppException.badRequest("Gia tri giam phai lon hon 0");
+            throw AppException.badRequest("Giá trị giảm phải lớn hơn 0");
         }
         Voucher v = new Voucher();
         v.code = code;
-        v.name = input.name() == null || input.name().isBlank() ? "Uu dai " + code : input.name().trim();
+        v.name = input.name() == null || input.name().isBlank() ? "Ưu đãi " + code : input.name().trim();
         v.discountType = type;
         v.discountValue = input.discountValue();
         v.minOrderAmount = input.minOrderAmount() == null ? BigDecimal.ZERO : input.minOrderAmount();
@@ -65,23 +65,23 @@ public class AdminVoucherController {
         int days = input.validDays() == null || input.validDays() <= 0 ? 30 : input.validDays();
         v.validTo = Instant.now().plus(days, ChronoUnit.DAYS);
         v.active = true;
-        return ApiResponse.ok("Da tao voucher", vouchers.save(v));
+        return ApiResponse.ok("Đã tạo voucher", vouchers.save(v));
     }
 
     @PatchMapping("/{id}/toggle")
     public ApiResponse<Voucher> toggle(@PathVariable Long id) {
         Voucher v = vouchers.findById(id)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay voucher"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy voucher"));
         v.active = !v.active;
-        return ApiResponse.ok("Da cap nhat trang thai voucher", vouchers.save(v));
+        return ApiResponse.ok("Đã cập nhật trạng thái voucher", vouchers.save(v));
     }
 
     @DeleteMapping("/{id}")
     public ApiResponse<String> delete(@PathVariable Long id) {
         if (!vouchers.existsById(id)) {
-            throw AppException.notFound("Khong tim thay voucher");
+            throw AppException.notFound("Không tìm thấy voucher");
         }
         vouchers.deleteById(id);
-        return ApiResponse.ok("Da xoa voucher", "ok");
+        return ApiResponse.ok("Đã xoá voucher", "ok");
     }
 }

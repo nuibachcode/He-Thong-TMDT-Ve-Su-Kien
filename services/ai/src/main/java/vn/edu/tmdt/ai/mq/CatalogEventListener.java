@@ -8,9 +8,8 @@ import vn.edu.tmdt.ai.config.RabbitConfig;
 import vn.edu.tmdt.ai.ingest.IngestService;
 
 /**
- * Khi Catalog/Organizer phat su kien catalog.content.changed, AI service reindex lai.
- * Hien tai core-api chua publish (se tach sang Catalog service); endpoint /api/ai/reindex
- * la duong du phong de demo.
+ * Khi Catalog phat su kien catalog.content.changed, AI service reindex lai.
+ * Endpoint /api/ai/reindex la duong du phong.
  */
 @Component
 public class CatalogEventListener {
@@ -26,9 +25,6 @@ public class CatalogEventListener {
     @RabbitListener(queues = RabbitConfig.AI_QUEUE)
     public void onCatalogChanged(String message) {
         log.info("Nhan su kien catalog thay doi: {}", message);
-        ingest.reindexAll()
-                .subscribe(
-                        count -> log.info("Reindex tu RabbitMQ xong: {} chunk", count),
-                        error -> log.warn("Reindex tu RabbitMQ loi: {}", error.getMessage()));
+        ingest.requestReindex();
     }
 }

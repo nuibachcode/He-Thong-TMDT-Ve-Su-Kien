@@ -30,6 +30,36 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+const sessionExpiredListeners = new Set<() => void>()
+
+export function onSessionExpired(listener: () => void) {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
+// Some services also answer 401 for ownership errors, so only a 401 from
+// GET /auth/me ends the session.
+api.interceptors.response.use(undefined, (error: unknown) => {
+  if (axios.isAxiosError(error) && error.response?.status === 401 && error.config) {
+    const { url = '', method, headers } = error.config
+    const token = localStorage.getItem(TOKEN_KEY)
+    // Ignore requests sent without a token or with one that has since been replaced.
+    const sentWithCurrentToken = token !== null && headers.Authorization === `Bearer ${token}`
+    if (sentWithCurrentToken && url !== '/auth/login' && url !== '/auth/register') {
+      if (method === 'get' && url === '/auth/me') {
+        localStorage.removeItem(TOKEN_KEY)
+        sessionExpiredListeners.forEach((listener) => listener())
+      } else {
+        // A 401 on this check comes back through this interceptor and ends the session.
+        fetchMe().catch(() => undefined)
+      }
+    }
+  }
+  return Promise.reject(error)
+})
+
 export type ApiEnvelope<T> = {
   success: boolean
   message?: string
@@ -130,7 +160,13 @@ export type BookingDetail = BookingSummary & {
   items: BookingItem[]
 }
 
-export type Ticket = { ticketId: number; itemName: string; quantity: number; qrPngBase64: string }
+export type Ticket = {
+  ticketId: number
+  itemName: string
+  quantity: number
+  qrPngBase64: string
+  checkedInAt?: string | null
+}
 
 export type Citation = { sourceType: string; sourceId?: number; title: string; url?: string; score: number }
 
@@ -369,8 +405,8 @@ export const deleteTour = (id: number) => unwrap(api.delete<ApiEnvelope<string>>
 export const aiDescribe = (payload: { destination: string; days: number; interests: string }) =>
   unwrap(api.post<ApiEnvelope<{ description: string }>>('/organizer/ai/describe', payload))
 
-export const orgCheckin = (bookingCode: string, ticketId: number) =>
-  unwrap(api.post<ApiEnvelope<string>>('/organizer/checkin', { bookingCode, ticketId }))
+export const orgCheckin = (payload: { bookingCode?: string; ticketId?: number; qrPayload?: string }) =>
+  unwrap(api.post<ApiEnvelope<string>>('/organizer/checkin', payload))
 
 export const adminStats = () => unwrap(api.get<ApiEnvelope<AdminStats>>('/admin/stats/overview'))
 export const adminUsers = () => unwrap(api.get<ApiEnvelope<AdminUser[]>>('/admin/users'))
@@ -407,8 +443,8 @@ export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const payload = error.response?.data as { message?: string } | undefined
     if (payload?.message) return payload.message
-    if (error.response?.status === 401) return 'Ban can dang nhap de tiep tuc'
-    if (!error.response) return 'Khong ket noi duoc toi may chu. Kiem tra backend da chay chua?'
+    if (error.response?.status === 401) return 'Bạn cần đăng nhập để tiếp tục'
+    if (!error.response) return 'Không kết nối được tới máy chủ. Kiểm tra backend đã chạy chưa?'
   }
-  return 'Da co loi xay ra, vui long thu lai'
+  return 'Đã có lỗi xảy ra, vui lòng thử lại'
 }

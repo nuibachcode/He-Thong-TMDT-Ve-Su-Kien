@@ -26,7 +26,7 @@ public class PaymentController {
             @RequestParam(required = false, defaultValue = "MOCK") String method,
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "X-User-Email", required = false) String email) {
-        return ApiResponse.ok("Thanh toan thanh cong", payments.pay(code, userId, email, method));
+        return ApiResponse.ok("Thanh toán thành công", payments.pay(code, userId, email, method));
     }
 
     @GetMapping("/mock-return")

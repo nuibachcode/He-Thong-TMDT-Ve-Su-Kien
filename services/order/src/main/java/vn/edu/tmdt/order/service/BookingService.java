@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -37,6 +38,8 @@ public class BookingService {
     private static final int HOLD_MINUTES = 10;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final Random RANDOM = new Random();
+    // Largest value the numeric(12,2) money columns can hold.
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
 
     public record ItemInput(Long refId, Integer quantity) {
     }
@@ -94,13 +97,13 @@ public class BookingService {
                           String voucherCode, String contactName, String contactEmail, String contactPhone,
                           String note) {
         if (userId == null) {
-            throw AppException.unauthorized("Ban can dang nhap");
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
         if (input == null || input.isEmpty()) {
-            throw AppException.badRequest("Don hang phai co it nhat 1 ve");
+            throw AppException.badRequest("Đơn hàng phải có ít nhất 1 vé");
         }
         if (!"EVENT".equals(bookingType) && !"TOUR".equals(bookingType)) {
-            throw AppException.badRequest("Loai don khong hop le");
+            throw AppException.badRequest("Loại đơn không hợp lệ");
         }
         String refType = "EVENT".equals(bookingType) ? "TICKET" : "SCHEDULE";
         List<InventoryClient.HoldItem> holdItems = holdItems(refType, input);
@@ -108,13 +111,21 @@ public class BookingService {
         List<CatalogClient.ItemMeta> metas = catalog.items(refType, refIds);
         if (metas.size() < refIds.size()
                 || metas.stream().anyMatch(meta -> !"PUBLISHED".equals(meta.status()))) {
-            throw AppException.conflict("Su kien/tour chua mo ban hoac khong ton tai");
+            throw AppException.conflict("Sự kiện/tour chưa mở bán hoặc không tồn tại");
+        }
+        Instant requestedAt = Instant.now();
+        if (metas.stream().anyMatch(meta -> hasStarted(meta, requestedAt))) {
+            throw AppException.conflict("Sự kiện/lịch khởi hành đã diễn ra, không thể đặt");
         }
         String code = generateCode();
         Instant now = Instant.now();
         Instant expiresAt = now.plus(HOLD_MINUTES, ChronoUnit.MINUTES);
         InventoryClient.HoldResult held = inventory.hold(code, expiresAt, holdItems);
         try {
+            // No line amount or discount can exceed the subtotal, so checking it covers every money column.
+            if (held.total().compareTo(MAX_AMOUNT) > 0) {
+                throw AppException.badRequest("Tổng tiền đơn hàng vượt quá giới hạn cho phép");
+            }
             Voucher voucher = resolveVoucher(voucherCode);
             BigDecimal discount = discountOf(voucher, held.total(), Instant.now());
             List<Booking.Item> items = held.items().stream()
@@ -145,11 +156,11 @@ public class BookingService {
         for (ItemInput item : input) {
             if (item == null || item.refId() == null || item.refId() <= 0
                     || item.quantity() == null || item.quantity() <= 0) {
-                throw AppException.badRequest("Hang ve va so luong phai hop le");
+                throw AppException.badRequest("Hạng vé và số lượng phải hợp lệ");
             }
             long quantity = quantities.merge(item.refId(), item.quantity().longValue(), Long::sum);
             if (quantity > Integer.MAX_VALUE) {
-                throw AppException.badRequest("So luong ve qua lon");
+                throw AppException.badRequest("Số lượng vé quá lớn");
             }
         }
         return quantities.entrySet().stream()
@@ -160,7 +171,7 @@ public class BookingService {
     @Transactional(readOnly = true)
     public List<Summary> listOf(Long userId) {
         if (userId == null) {
-            throw AppException.unauthorized("Ban can dang nhap");
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
         return bookings.findByUserIdOrderByCreatedAtDesc(userId).stream().map(this::summary).toList();
     }
@@ -174,11 +185,14 @@ public class BookingService {
     @Transactional
     public Summary cancel(Long userId, String code) {
         if (userId == null) {
-            throw AppException.unauthorized("Ban can dang nhap");
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
         Booking booking = bookings.findLockedByCodeAndUserId(code, userId)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy đơn hàng"));
         boolean confirmed = booking.getStatus() == BookingStatus.CONFIRMED;
+        if (confirmed) {
+            requireCancellable(booking);
+        }
         if (!booking.cancel(Instant.now())) {
             return summary(booking);
         }
@@ -199,16 +213,25 @@ public class BookingService {
     @Transactional(readOnly = true)
     public InternalBooking internalGet(String code) {
         Booking booking = bookings.findByCode(code)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy đơn hàng"));
         return internalView(booking);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasPurchased(Long userId, String bookingType, List<Long> refIds) {
+        if (refIds == null || refIds.isEmpty()) {
+            return false;
+        }
+        return bookings.existsByUserIdAndBookingTypeAndStatusAndItemsRefIdIn(userId, bookingType,
+                BookingStatus.CONFIRMED, refIds);
     }
 
     @Transactional
     public InternalBooking internalConfirm(String code, Long userId, String txnRef, String provider) {
         Booking booking = bookings.findLockedByCode(code)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy đơn hàng"));
         if (userId != null && !booking.getUserId().equals(userId)) {
-            throw AppException.unauthorized("Khong phai chu don hang");
+            throw AppException.unauthorized("Không phải chủ đơn hàng");
         }
         try {
             if (!booking.confirm(Instant.now())) {
@@ -219,7 +242,7 @@ public class BookingService {
         }
         Long voucherId = booking.getVoucherId();
         if (voucherId != null && vouchers.consume(voucherId) == 0 && vouchers.existsById(voucherId)) {
-            throw AppException.conflict("Ma giam gia da het luot su dung");
+            throw AppException.conflict("Mã giảm giá đã hết lượt sử dụng");
         }
         inventory.confirm(code);
         publish("order.confirmed", code + "|" + (txnRef == null ? "" : txnRef) + "|" + (provider == null ? "MOCK" : provider));
@@ -284,23 +307,50 @@ public class BookingService {
     public void expireBookings() {
         Instant now = Instant.now();
         List<Booking> expired = bookings.findByStatusAndExpiresAtLessThanEqualOrderById(BookingStatus.PENDING, now);
+        int count = 0;
         for (Booking booking : expired) {
-            if (booking.expire(now)) {
+            try {
                 inventory.release(booking.getCode());
+            } catch (RuntimeException ex) {
+                // Stays PENDING and is retried on the next run without blocking the other bookings.
+                log.warn("Chua het han duoc don {}: {}", booking.getCode(), ex.getMessage());
+                continue;
+            }
+            if (booking.expire(now)) {
                 publish("order.expired", booking.getCode());
+                count++;
             }
         }
-        if (!expired.isEmpty()) {
-            log.info("Da het han {} don giu cho", expired.size());
+        if (count > 0) {
+            log.info("Da het han {} don giu cho", count);
         }
+    }
+
+    // A paid booking can only be cancelled before the event/departure, unless the organizer cancelled it.
+    private void requireCancellable(Booking booking) {
+        String refType = "EVENT".equals(booking.getBookingType()) ? "TICKET" : "SCHEDULE";
+        List<Long> refIds = booking.getItems().stream().map(BookingItem::getRefId).distinct().toList();
+        List<CatalogClient.ItemMeta> metas = catalog.items(refType, refIds);
+        Set<Long> found = metas.stream().map(CatalogClient.ItemMeta::refId).collect(Collectors.toSet());
+        if (!found.containsAll(refIds)) {
+            throw AppException.conflict("Sự kiện/tour của đơn không còn tồn tại, vui lòng liên hệ hỗ trợ để huỷ đơn");
+        }
+        Instant now = Instant.now();
+        if (metas.stream().anyMatch(meta -> !"CANCELLED".equals(meta.status()) && hasStarted(meta, now))) {
+            throw AppException.conflict("Sự kiện/lịch khởi hành đã diễn ra, không thể huỷ đơn");
+        }
+    }
+
+    private static boolean hasStarted(CatalogClient.ItemMeta meta, Instant now) {
+        return meta.startsAt() != null && !now.isBefore(meta.startsAt());
     }
 
     private Booking requireOwned(Long userId, String code) {
         if (userId == null) {
-            throw AppException.unauthorized("Ban can dang nhap");
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
         return bookings.findByCodeAndUserId(code, userId)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay don hang"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy đơn hàng"));
     }
 
     private Detail detailOf(Booking booking) {
@@ -330,7 +380,7 @@ public class BookingService {
             return null;
         }
         return vouchers.findByCodeIgnoreCase(code.trim())
-                .orElseThrow(() -> AppException.badRequest("Ma giam gia khong ton tai"));
+                .orElseThrow(() -> AppException.badRequest("Mã giảm giá không tồn tại"));
     }
 
     private BigDecimal discountOf(Voucher voucher, BigDecimal subtotal, Instant now) {

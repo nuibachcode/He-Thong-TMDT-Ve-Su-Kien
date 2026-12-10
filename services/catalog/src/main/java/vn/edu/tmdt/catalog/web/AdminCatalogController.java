@@ -37,7 +37,7 @@ public class AdminCatalogController {
     @PatchMapping("/content/{type}/{id}/status")
     public ApiResponse<String> setStatus(@PathVariable String type, @PathVariable Long id,
                                          @RequestBody StatusRequest request) {
-        return ApiResponse.ok("Da cap nhat trang thai",
+        return ApiResponse.ok("Đã cập nhật trạng thái",
                 catalog.setContentStatus(type, id, request.status()));
     }
 
@@ -48,12 +48,12 @@ public class AdminCatalogController {
 
     @PostMapping("/venues")
     public ApiResponse<Venue> createVenue(@RequestBody VenueService.VenueInput input) {
-        return ApiResponse.ok("Da them dia diem", venues.create(input));
+        return ApiResponse.ok("Đã thêm địa điểm", venues.create(input));
     }
 
     @DeleteMapping("/venues/{id}")
     public ApiResponse<String> deleteVenue(@PathVariable Long id) {
         venues.delete(id);
-        return ApiResponse.ok("Da xoa dia diem", "ok");
+        return ApiResponse.ok("Đã xoá địa điểm", "ok");
     }
 }

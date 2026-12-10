@@ -109,6 +109,7 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-tmdt}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-tmdt123}
       INVENTORY_URL: http://inventory:8084
+      ORDER_URL: http://order:8085
     depends_on:
       mongo:
         condition: service_healthy
@@ -221,10 +222,10 @@ services:
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash}
       GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
       AI_EMBEDDING_DIMENSION: ${AI_EMBEDDING_DIMENSION:-768}
-      AI_REINDEX_ON_START: ${AI_REINDEX_ON_START:-false}
       AI_CACHE_ENABLED: ${AI_CACHE_ENABLED:-true}
       AI_RATE_LIMIT_ENABLED: ${AI_RATE_LIMIT_ENABLED:-true}
       AI_RATE_LIMIT_PER_MINUTE: ${AI_RATE_LIMIT_PER_MINUTE:-20}
+      CATALOG_URL: http://catalog:8083
     depends_on:
       postgres:
         condition: service_healthy
@@ -234,6 +235,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      catalog:
+        condition: service_started
     networks: [ticketgo]
 
   gateway:

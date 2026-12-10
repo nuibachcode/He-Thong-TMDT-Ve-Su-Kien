@@ -14,5 +14,11 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Ticket> findByIdAndBookingCode(Long id, String bookingCode);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Ticket> findLockedByBookingCodeOrderByIdAsc(String bookingCode);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Ticket> findByBookingCodeAndQrPayloadStartingWith(String bookingCode, String qrPayloadPrefix);
+
     void deleteByBookingCode(String bookingCode);
 }

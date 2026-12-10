@@ -5,7 +5,9 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import vn.edu.tmdt.catalog.common.AppException;
 import vn.edu.tmdt.catalog.domain.Review;
+import vn.edu.tmdt.catalog.repository.EventRepository;
 import vn.edu.tmdt.catalog.repository.ReviewRepository;
+import vn.edu.tmdt.catalog.repository.TourRepository;
 
 @Service
 public class ReviewService {
@@ -21,10 +23,17 @@ public class ReviewService {
 
     private final ReviewRepository reviews;
     private final SequenceService sequence;
+    private final EventRepository events;
+    private final TourRepository tours;
+    private final OrderClient orders;
 
-    public ReviewService(ReviewRepository reviews, SequenceService sequence) {
+    public ReviewService(ReviewRepository reviews, SequenceService sequence, EventRepository events,
+                         TourRepository tours, OrderClient orders) {
         this.reviews = reviews;
         this.sequence = sequence;
+        this.events = events;
+        this.tours = tours;
+        this.orders = orders;
     }
 
     public ReviewSummary list(String targetType, Long targetId) {
@@ -40,14 +49,18 @@ public class ReviewService {
 
     public ReviewView submit(Long userId, String email, ReviewInput input) {
         if (userId == null) {
-            throw AppException.unauthorized("Ban can dang nhap de danh gia");
+            throw AppException.unauthorized("Bạn cần đăng nhập để đánh giá");
         }
         String normalized = normalizeType(input.targetType());
         if (input.targetId() == null) {
-            throw AppException.badRequest("Thieu doi tuong danh gia");
+            throw AppException.badRequest("Thiếu đối tượng đánh giá");
         }
         if (input.rating() < 1 || input.rating() > 5) {
-            throw AppException.badRequest("So sao phai tu 1 den 5");
+            throw AppException.badRequest("Số sao phải từ 1 đến 5");
+        }
+        List<Long> refIds = bookableIds(normalized, input.targetId());
+        if (refIds.isEmpty() || !orders.hasPurchased(userId, normalized, refIds)) {
+            throw AppException.forbidden("Bạn cần mua vé/tour này trước khi đánh giá");
         }
         Review review = reviews.findByTargetTypeAndTargetIdAndUserId(normalized, input.targetId(), userId)
                 .orElseGet(() -> {
@@ -58,7 +71,7 @@ public class ReviewService {
                     r.userId = userId;
                     return r;
                 });
-        review.userName = email != null && email.contains("@") ? email.substring(0, email.indexOf('@')) : "Khach hang";
+        review.userName = email != null && email.contains("@") ? email.substring(0, email.indexOf('@')) : "Khách hàng";
         review.rating = input.rating();
         review.comment = input.comment() == null ? "" : input.comment().trim();
         review.createdAt = Instant.now();
@@ -66,10 +79,22 @@ public class ReviewService {
         return new ReviewView(review.id, review.userName, review.rating, review.comment, review.createdAt);
     }
 
+    // Orders reference ticket types or tour schedules, not the event/tour itself.
+    private List<Long> bookableIds(String targetType, Long targetId) {
+        if ("EVENT".equals(targetType)) {
+            return events.findById(targetId)
+                    .orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"))
+                    .ticketTypes.stream().map(ticket -> ticket.id).toList();
+        }
+        return tours.findById(targetId)
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy tour"))
+                .schedules.stream().map(schedule -> schedule.id).toList();
+    }
+
     private static String normalizeType(String type) {
         String normalized = type == null ? "" : type.trim().toUpperCase();
         if (!"EVENT".equals(normalized) && !"TOUR".equals(normalized)) {
-            throw AppException.badRequest("Loai danh gia khong hop le");
+            throw AppException.badRequest("Loại đánh giá không hợp lệ");
         }
         return normalized;
     }

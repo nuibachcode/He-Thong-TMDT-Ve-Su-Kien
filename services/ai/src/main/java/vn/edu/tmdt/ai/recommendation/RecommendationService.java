@@ -2,17 +2,21 @@ package vn.edu.tmdt.ai.recommendation;
 
 import java.text.Normalizer;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import vn.edu.tmdt.ai.domain.EventCard;
 import vn.edu.tmdt.ai.domain.Recommendation;
 import vn.edu.tmdt.ai.domain.TourCard;
 import vn.edu.tmdt.ai.domain.UserInterests;
-import vn.edu.tmdt.ai.ingest.SeedLoader;
 import vn.edu.tmdt.ai.repository.EventCardRepository;
 import vn.edu.tmdt.ai.repository.TourCardRepository;
 import vn.edu.tmdt.ai.repository.UserInterestsRepository;
@@ -20,17 +24,18 @@ import vn.edu.tmdt.ai.repository.UserInterestsRepository;
 @Service
 public class RecommendationService {
 
+    private static final Logger log = LoggerFactory.getLogger(RecommendationService.class);
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final EventCardRepository eventCards;
     private final TourCardRepository tourCards;
     private final UserInterestsRepository interestsRepository;
-    private final SeedLoader seedLoader;
 
     public RecommendationService(EventCardRepository eventCards, TourCardRepository tourCards,
-                                 UserInterestsRepository interestsRepository, SeedLoader seedLoader) {
+                                 UserInterestsRepository interestsRepository) {
         this.eventCards = eventCards;
         this.tourCards = tourCards;
         this.interestsRepository = interestsRepository;
-        this.seedLoader = seedLoader;
     }
 
     public Mono<List<Recommendation>> recommend(Long userId, List<String> requestedInterests, int limit) {
@@ -62,51 +67,36 @@ public class RecommendationService {
     }
 
     private Mono<List<EventCard>> loadEvents() {
-        return eventCards.findAll().collectList()
-                .flatMap(list -> list.isEmpty() ? fallbackEvents() : Mono.just(list))
-                .onErrorResume(error -> fallbackEvents());
+        return eventCards.findAll()
+                .filter(card -> !hasStarted(card.startAt))
+                .collectList()
+                .onErrorResume(error -> {
+                    log.warn("Khong doc duoc event card: {}", error.getMessage());
+                    return Mono.just(List.of());
+                });
     }
 
     private Mono<List<TourCard>> loadTours() {
-        return tourCards.findAll().collectList()
-                .flatMap(list -> list.isEmpty() ? fallbackTours() : Mono.just(list))
-                .onErrorResume(error -> fallbackTours());
+        return tourCards.findAll()
+                .filter(card -> !hasDeparted(card.departureDates))
+                .collectList()
+                .onErrorResume(error -> {
+                    log.warn("Khong doc duoc tour card: {}", error.getMessage());
+                    return Mono.just(List.of());
+                });
     }
 
-    private Mono<List<EventCard>> fallbackEvents() {
-        return seedLoader.load().map(seed -> seed.events().stream().map(value -> {
-            EventCard card = new EventCard();
-            card.id = value.id();
-            card.title = value.title();
-            card.slug = value.slug();
-            card.category = value.category();
-            card.venue = value.venue();
-            card.city = value.city();
-            card.startAt = value.startAt();
-            card.priceFrom = value.priceFrom();
-            card.coverImageUrl = value.coverImageUrl();
-            card.tags = value.tags();
-            card.popularity = value.popularity();
-            return card;
-        }).toList());
+    private static boolean hasStarted(String startAt) {
+        return startAt != null && !OffsetDateTime.parse(startAt).toInstant().isAfter(Instant.now());
     }
 
-    private Mono<List<TourCard>> fallbackTours() {
-        return seedLoader.load().map(seed -> seed.tours().stream().map(value -> {
-            TourCard card = new TourCard();
-            card.id = value.id();
-            card.title = value.title();
-            card.slug = value.slug();
-            card.destination = value.destination();
-            card.departureCity = value.departureCity();
-            card.durationDays = value.durationDays();
-            card.durationNights = value.durationNights();
-            card.basePrice = value.basePrice();
-            card.coverImageUrl = value.coverImageUrl();
-            card.tags = value.tags();
-            card.popularity = value.popularity();
-            return card;
-        }).toList());
+    // A tour without any schedule is not "past", it simply has no date yet.
+    private static boolean hasDeparted(List<String> departureDates) {
+        if (departureDates == null || departureDates.isEmpty()) {
+            return false;
+        }
+        LocalDate today = LocalDate.now(ZONE);
+        return departureDates.stream().noneMatch(date -> LocalDate.parse(date).isAfter(today));
     }
 
     private List<Recommendation> rank(List<String> interests, List<EventCard> events,

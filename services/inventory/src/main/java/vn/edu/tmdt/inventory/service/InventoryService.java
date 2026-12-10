@@ -100,15 +100,15 @@ public class InventoryService {
     @Transactional
     public HoldResult hold(HoldRequest request) {
         if (request.bookingCode() == null || request.bookingCode().isBlank()) {
-            throw AppException.badRequest("Thieu ma don");
+            throw AppException.badRequest("Thiếu mã đơn");
         }
         if (request.items() == null || request.items().isEmpty()) {
-            throw AppException.badRequest("Don phai co it nhat 1 ve");
+            throw AppException.badRequest("Đơn phải có ít nhất 1 vé");
         }
         Instant now = Instant.now();
         Instant expiresAt = request.expiresAt() == null ? now.plusSeconds(600) : request.expiresAt();
         if (!expiresAt.isAfter(now)) {
-            throw AppException.conflict("Don da het han giu cho");
+            throw AppException.conflict("Đơn đã hết hạn giữ chỗ");
         }
         List<Hold> rows = new ArrayList<>();
         List<HoldLine> lines = new ArrayList<>();
@@ -117,15 +117,15 @@ public class InventoryService {
         for (HoldItem item : request.items()) {
             int qty = item.quantity();
             if (qty < 1) {
-                throw AppException.badRequest("So luong phai lon hon 0");
+                throw AppException.badRequest("Số lượng phải lớn hơn 0");
             }
             Stock stock = stocks.findByRefTypeAndRefId(item.refType(), item.refId())
-                    .orElseThrow(() -> AppException.conflict("Chua khoi tao ton kho cho " + item.refId()));
+                    .orElseThrow(() -> AppException.conflict("Chưa khởi tạo tồn kho cho " + item.refId()));
             if (qty > stock.maxPerOrder) {
-                throw AppException.conflict("Moi don chi duoc mua toi da " + stock.maxPerOrder + " " + stock.name);
+                throw AppException.conflict("Mỗi đơn chỉ được mua tối đa " + stock.maxPerOrder + " " + stock.name);
             }
             if (stocks.reserve(item.refType(), item.refId(), qty) == 0) {
-                throw AppException.conflict(stock.name + " chi con " + stock.remaining() + " ve");
+                throw AppException.conflict(stock.name + " chỉ còn " + stock.remaining() + " vé");
             }
             Hold hold = new Hold();
             hold.bookingCode = request.bookingCode();
@@ -156,11 +156,11 @@ public class InventoryService {
             if (!tickets.findByBookingCodeOrderByIdAsc(bookingCode).isEmpty()) {
                 return "OK";
             }
-            throw AppException.conflict("Don da het han giu cho");
+            throw AppException.conflict("Đơn đã hết hạn giữ chỗ");
         }
         Instant now = Instant.now();
         if (rows.stream().anyMatch(hold -> !hold.expiresAt.isAfter(now))) {
-            throw AppException.conflict("Don da het han giu cho");
+            throw AppException.conflict("Đơn đã hết hạn giữ chỗ");
         }
         for (Hold hold : rows) {
             hold.status = "CONFIRMED";
@@ -180,6 +180,11 @@ public class InventoryService {
     @Transactional
     public void release(String bookingCode) {
         List<Hold> rows = holds.findByBookingCodeOrderByIdAsc(bookingCode);
+        // Row locks serialize this check with a concurrent check-in of the same tickets.
+        if (tickets.findLockedByBookingCodeOrderByIdAsc(bookingCode).stream()
+                .anyMatch(ticket -> ticket.checkedInAt != null)) {
+            throw AppException.conflict("Đơn có vé đã được soát, không thể huỷ");
+        }
         for (Hold hold : rows) {
             if (!"RELEASED".equals(hold.status)) {
                 stocks.release(hold.refType, hold.refId, hold.quantity);
@@ -202,16 +207,36 @@ public class InventoryService {
     @Transactional
     public String checkin(String bookingCode, Long ticketId, Long organizerId) {
         Ticket ticket = tickets.findByIdAndBookingCode(ticketId, bookingCode)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay ve"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy vé"));
+        return admit(ticket, organizerId);
+    }
+
+    @Transactional
+    public String checkinByQr(String qrPayload, String bookingCode, Long organizerId) {
+        // Payload is TICKET|bookingCode|holdId|itemName; the item name is not used for the lookup.
+        String[] parts = qrPayload.trim().split("\\|", 4);
+        if (parts.length < 4 || !"TICKET".equals(parts[0]) || parts[1].isBlank() || !parts[2].matches("\\d+")) {
+            throw AppException.badRequest("Mã QR không hợp lệ");
+        }
+        if (bookingCode != null && !bookingCode.isBlank() && !bookingCode.trim().equalsIgnoreCase(parts[1])) {
+            throw AppException.badRequest("Mã QR không khớp mã đơn");
+        }
+        String prefix = parts[0] + "|" + parts[1] + "|" + parts[2] + "|";
+        Ticket ticket = tickets.findByBookingCodeAndQrPayloadStartingWith(parts[1], prefix)
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy vé"));
+        return admit(ticket, organizerId);
+    }
+
+    private String admit(Ticket ticket, Long organizerId) {
         if (!ticket.organizerId.equals(organizerId)) {
-            throw AppException.forbidden("Ve nay khong thuoc su kien/tour cua ban");
+            throw AppException.forbidden("Vé này không thuộc sự kiện/tour của bạn");
         }
         if (ticket.checkedInAt != null) {
-            throw AppException.conflict("Ve da duoc soat truoc do");
+            throw AppException.conflict("Vé đã được soát trước đó");
         }
         ticket.checkedInAt = Instant.now();
         tickets.save(ticket);
-        return "Soat ve thanh cong";
+        return "Soát vé thành công";
     }
 
     @Transactional(readOnly = true)

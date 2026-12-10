@@ -33,7 +33,7 @@ public class OrganizerCatalogController {
     public ApiResponse<CatalogService.OrgEvent> createEvent(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestBody CatalogService.EventInput input) {
-        return ApiResponse.ok("Da gui duyet su kien", catalog.createEvent(userId, input));
+        return ApiResponse.ok("Đã gửi duyệt sự kiện", catalog.createEvent(userId, input));
     }
 
     @PutMapping("/events/{id}")
@@ -41,14 +41,14 @@ public class OrganizerCatalogController {
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable Long id,
             @RequestBody CatalogService.EventInput input) {
-        return ApiResponse.ok("Da cap nhat su kien", catalog.updateEvent(userId, id, input));
+        return ApiResponse.ok("Đã cập nhật sự kiện", catalog.updateEvent(userId, id, input));
     }
 
     @DeleteMapping("/events/{id}")
     public ApiResponse<String> deleteEvent(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable Long id) {
-        return ApiResponse.ok("Da xu ly su kien", catalog.deleteEvent(userId, id));
+        return ApiResponse.ok("Đã xử lý sự kiện", catalog.deleteEvent(userId, id));
     }
 
     @GetMapping("/tours")
@@ -61,7 +61,7 @@ public class OrganizerCatalogController {
     public ApiResponse<CatalogService.CreatedTour> createTour(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestBody CatalogService.TourInput input) {
-        return ApiResponse.ok("Da gui duyet tour", catalog.createTour(userId, input));
+        return ApiResponse.ok("Đã gửi duyệt tour", catalog.createTour(userId, input));
     }
 
     @PutMapping("/tours/{id}")
@@ -69,13 +69,13 @@ public class OrganizerCatalogController {
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable Long id,
             @RequestBody CatalogService.TourInput input) {
-        return ApiResponse.ok("Da cap nhat tour", catalog.updateTour(userId, id, input));
+        return ApiResponse.ok("Đã cập nhật tour", catalog.updateTour(userId, id, input));
     }
 
     @DeleteMapping("/tours/{id}")
     public ApiResponse<String> deleteTour(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable Long id) {
-        return ApiResponse.ok("Da xu ly tour", catalog.deleteTour(userId, id));
+        return ApiResponse.ok("Đã xử lý tour", catalog.deleteTour(userId, id));
     }
 }

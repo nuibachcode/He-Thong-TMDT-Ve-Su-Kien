@@ -34,7 +34,7 @@ public class RateLimiter {
                             : Mono.just(Boolean.TRUE);
                     return expire.then(Mono.defer(() -> count > properties.rateLimit().perMinute()
                             ? Mono.error(ApiException.tooManyRequests(
-                                    "Ban gui qua nhieu tin nhan, vui long thu lai sau 1 phut"))
+                                    "Bạn gửi quá nhiều tin nhắn, vui lòng thử lại sau 1 phút"))
                             : Mono.empty()));
                 })
                 .then()

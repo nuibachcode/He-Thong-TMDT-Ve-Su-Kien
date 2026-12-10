@@ -3,6 +3,7 @@ package vn.edu.tmdt.order.client;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -56,10 +58,11 @@ public class InventoryClient {
                     .body(new HoldRequest(bookingCode, expiresAt, items))
                     .retrieve().body(HoldResult.class);
         } catch (RestClientResponseException ex) {
-            throw AppException.conflict(readMessage(ex.getResponseBodyAsString(),
-                    "Khong du ve cho don hang"));
+            throw AppException.conflict(readMessage(ex,
+                    "Không đủ vé cho đơn hàng"));
         } catch (RestClientException ex) {
-            throw AppException.conflict("Khong ket noi duoc kho ve: " + ex.getMessage());
+            log.warn("Khong giu duoc cho {}: {}", bookingCode, ex.getMessage());
+            throw AppException.conflict("Không kết nối được kho vé, vui lòng thử lại");
         }
     }
 
@@ -67,19 +70,22 @@ public class InventoryClient {
         try {
             http.post().uri("/internal/holds/{code}/confirm", bookingCode).retrieve().toBodilessEntity();
         } catch (RestClientResponseException ex) {
-            throw AppException.conflict(readMessage(ex.getResponseBodyAsString(),
-                    "Khong xac nhan duoc giu cho"));
+            throw AppException.conflict(readMessage(ex,
+                    "Không xác nhận được giữ chỗ"));
         } catch (RestClientException ex) {
-            throw AppException.conflict("Khong ket noi duoc kho ve: " + ex.getMessage());
+            log.warn("Khong xac nhan duoc hold {}: {}", bookingCode, ex.getMessage());
+            throw AppException.conflict("Không kết nối được kho vé, vui lòng thử lại");
         }
     }
 
     public void release(String bookingCode) {
         try {
             http.post().uri("/internal/holds/{code}/release", bookingCode).retrieve().toBodilessEntity();
+        } catch (HttpClientErrorException.Conflict ex) {
+            throw AppException.conflict(readMessage(ex, "Chưa thể nhả chỗ, vui lòng thử lại"));
         } catch (RestClientException ex) {
             log.warn("Khong release duoc hold {}: {}", bookingCode, ex.getMessage());
-            throw AppException.conflict("Chua the nha cho, vui long thu lai");
+            throw AppException.conflict("Chưa thể nhả chỗ, vui lòng thử lại");
         }
     }
 
@@ -104,12 +110,13 @@ public class InventoryClient {
         }
     }
 
-    private String readMessage(String body, String fallback) {
+    private String readMessage(RestClientResponseException ex, String fallback) {
         try {
-            JsonNode node = mapper.readTree(body);
+            // JSON without an explicit charset would otherwise be decoded as ISO-8859-1.
+            JsonNode node = mapper.readTree(ex.getResponseBodyAsString(StandardCharsets.UTF_8));
             String message = node.path("message").asText("");
             return message.isBlank() ? fallback : message;
-        } catch (Exception ex) {
+        } catch (Exception parseError) {
             return fallback;
         }
     }

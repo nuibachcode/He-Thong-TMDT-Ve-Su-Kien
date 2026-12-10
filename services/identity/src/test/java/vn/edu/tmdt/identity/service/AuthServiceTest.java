@@ -6,7 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import vn.edu.tmdt.identity.common.AppException;
@@ -15,6 +19,19 @@ import vn.edu.tmdt.identity.domain.User;
 import vn.edu.tmdt.identity.domain.UserRepository;
 
 class AuthServiceTest {
+
+    @Test
+    void invalidRegistrationIsExplainedInVietnamese() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            Set<String> messages = factory.getValidator()
+                    .validate(new AuthService.RegisterRequest("x", "1", "", null)).stream()
+                    .map(ConstraintViolation::getMessage)
+                    .collect(Collectors.toSet());
+
+            assertEquals(Set.of("Email không hợp lệ", "Mật khẩu phải có từ 8 đến 72 ký tự",
+                    "Vui lòng nhập họ tên"), messages);
+        }
+    }
 
     @Test
     void becomeOrganizerUpgradesCustomerAndIssuesNewToken() {

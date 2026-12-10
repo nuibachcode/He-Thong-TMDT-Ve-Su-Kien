@@ -6,6 +6,15 @@ import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getTour, listTours } from '../lib/api'
 import { formatCurrency } from '../lib/format'
 
+// A schedule is closed from its departure day onwards, in Vietnam time (en-CA formats as YYYY-MM-DD).
+const vnDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+const hasDeparted = (departureDate?: string) => !!departureDate && departureDate <= vnDate.format(new Date())
+
 export function Tours() {
   const [q, setQ] = useState('')
   const [search, setSearch] = useState('')
@@ -73,7 +82,9 @@ export function TourDetail() {
     return <p className="mx-auto max-w-5xl px-4 py-16 text-rose-600">{getErrorMessage(tour.error)}</p>
 
   const data = tour.data
-  const schedule = data.schedules.find((s) => s.id === scheduleId) ?? data.schedules[0]
+  const openSchedules = data.schedules.filter((s) => !hasDeparted(s.departureDate))
+  const schedule = openSchedules.find((s) => s.id === scheduleId) ?? openSchedules[0]
+  const allDeparted = data.schedules.length > 0 && openSchedules.length === 0
 
   const submit = async () => {
     if (!user) {
@@ -81,7 +92,12 @@ export function TourDetail() {
       return
     }
     if (!schedule) {
-      setError('Tour chưa có lịch khởi hành')
+      setError('Tour chưa có lịch khởi hành còn nhận đặt')
+      return
+    }
+    // Re-check here: the departure day may have arrived while the page was open.
+    if (hasDeparted(schedule.departureDate)) {
+      setError('Lịch này đã khởi hành, vui lòng chọn lịch khác')
       return
     }
     setError('')
@@ -149,30 +165,34 @@ export function TourDetail() {
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           <h2 className="font-semibold text-slate-900">Chọn lịch khởi hành</h2>
-          {data.schedules.map((s) => (
-            <label
-              key={s.id}
-              className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 ${
-                schedule?.id === s.id ? 'border-brand-500 bg-brand-50' : 'border-slate-200 bg-white'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <input
-                  type="radio"
-                  name="schedule"
-                  checked={schedule?.id === s.id}
-                  onChange={() => setScheduleId(s.id)}
-                />
-                <div>
-                  <p className="font-medium text-slate-900">
-                    {s.departureDate} → {s.returnDate}
-                  </p>
-                  <p className="text-sm text-slate-600">Còn {s.remaining} chỗ</p>
+          {data.schedules.map((s) => {
+            const departed = hasDeparted(s.departureDate)
+            return (
+              <label
+                key={s.id}
+                className={`flex items-center justify-between rounded-xl border p-4 ${
+                  departed ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                } ${schedule?.id === s.id ? 'border-brand-500 bg-brand-50' : 'border-slate-200 bg-white'}`}
+              >
+                <div className="flex items-center gap-3">
+                  <input
+                    type="radio"
+                    name="schedule"
+                    checked={schedule?.id === s.id}
+                    disabled={departed}
+                    onChange={() => setScheduleId(s.id)}
+                  />
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      {s.departureDate} → {s.returnDate}
+                    </p>
+                    <p className="text-sm text-slate-600">{departed ? 'Đã khởi hành' : `Còn ${s.remaining} chỗ`}</p>
+                  </div>
                 </div>
-              </div>
-              <p className="font-bold text-brand-700">{formatCurrency(s.price)}</p>
-            </label>
-          ))}
+                <p className="font-bold text-brand-700">{formatCurrency(s.price)}</p>
+              </label>
+            )
+          })}
         </div>
 
         <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5">
@@ -199,6 +219,7 @@ export function TourDetail() {
               Tạm tính: {formatCurrency(schedule.price * guests)}
             </p>
           )}
+          {allDeparted && <p className="mt-3 text-sm text-amber-700">Tất cả lịch đã khởi hành, không thể đặt tour.</p>}
           {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
           <button
             onClick={submit}

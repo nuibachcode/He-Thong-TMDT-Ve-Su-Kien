@@ -6,11 +6,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +33,8 @@ public class CatalogService {
 
     private static final Logger log = LoggerFactory.getLogger(CatalogService.class);
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final int MAX_TITLE_LENGTH = 200;
+    private static final BigDecimal MAX_PRICE = BigDecimal.valueOf(9_999_999_999L);
 
     public record EventCard(Long id, String title, String slug, String category, String coverImageUrl,
                             Instant startAt, String venueName, String city, BigDecimal minPrice) {
@@ -91,7 +96,29 @@ public class CatalogService {
     }
 
     public record ItemMeta(String refType, Long refId, String name, BigDecimal price, Integer maxPerOrder,
-                           Long organizerId, Long contentId, String contentTitle, String status) {
+                           Long organizerId, Long contentId, String contentTitle, String status,
+                           Instant startsAt) {
+    }
+
+    public record PublishedTicket(String name, BigDecimal price) {
+    }
+
+    public record PublishedEvent(Long id, String title, String slug, String category, String description,
+                                 String venueName, String address, String city, Instant startAt, Instant endAt,
+                                 BigDecimal minPrice, String coverImageUrl, List<PublishedTicket> tickets) {
+    }
+
+    public record PublishedSchedule(LocalDate departureDate, LocalDate returnDate, BigDecimal price) {
+    }
+
+    public record PublishedTour(Long id, String title, String slug, String destination, String departureCity,
+                                int durationDays, int durationNights, BigDecimal basePrice,
+                                String coverImageUrl, String description, List<String> highlights,
+                                List<String> included, List<String> excluded,
+                                List<PublishedSchedule> schedules) {
+    }
+
+    public record PublishedContent(List<PublishedEvent> events, List<PublishedTour> tours) {
     }
 
     private final EventRepository events;
@@ -124,7 +151,7 @@ public class CatalogService {
     public EventDetail eventDetail(String slug) {
         Event event = events.findBySlug(slug)
                 .filter(value -> "PUBLISHED".equals(value.status))
-                .orElseThrow(() -> AppException.notFound("Khong tim thay su kien"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"));
         ensureEventStock(event);
         Map<Long, Integer> remaining = inventory.remaining("TICKET",
                 event.ticketTypes.stream().map(t -> t.id).toList());
@@ -141,7 +168,8 @@ public class CatalogService {
         String needle = q == null ? "" : q.trim().toLowerCase();
         String dest = destination == null ? "" : destination.trim().toLowerCase();
         return tours.findByStatusOrderByCreatedAtDesc("PUBLISHED").stream()
-                .filter(tour -> needle.isBlank() || tour.title.toLowerCase().contains(needle))
+                .filter(tour -> needle.isBlank() || tour.title.toLowerCase().contains(needle)
+                        || (tour.destination != null && tour.destination.toLowerCase().contains(needle)))
                 .filter(tour -> dest.isBlank() || tour.destination.toLowerCase().contains(dest))
                 .map(this::tourCard)
                 .toList();
@@ -150,7 +178,7 @@ public class CatalogService {
     public TourDetail tourDetail(String slug) {
         Tour tour = tours.findBySlug(slug)
                 .filter(value -> "PUBLISHED".equals(value.status))
-                .orElseThrow(() -> AppException.notFound("Khong tim thay tour"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy tour"));
         ensureTourStock(tour);
         Map<Long, Integer> remaining = inventory.remaining("SCHEDULE",
                 tour.schedules.stream().map(s -> s.id).toList());
@@ -180,38 +208,31 @@ public class CatalogService {
     }
 
     public OrgEvent createEvent(Long organizerId, EventInput input) {
-        if (input.title() == null || input.title().isBlank()) {
-            throw AppException.badRequest("Tieu de khong duoc de trong");
-        }
+        String title = requireTitle(input.title());
         if (input.tickets() == null || input.tickets().isEmpty()) {
-            throw AppException.badRequest("Phai co it nhat mot loai ve");
+            throw AppException.badRequest("Phải có ít nhất một loại vé");
         }
+        requireNoNullElements(input.tickets(), "Loại vé không được để trống");
         Event event = new Event();
-        event.id = sequence.next("event");
         event.organizerId = organizerId;
-        event.title = input.title().trim();
-        event.slug = slugify(event.title) + "-" + event.id;
+        event.title = title;
         event.category = input.category() == null ? "other" : input.category();
         event.description = input.description();
         event.coverImageUrl = input.coverImageUrl();
         event.venueName = blank(input.venueName()) ? "TicketGo Venue" : input.venueName();
-        event.address = blank(input.address()) ? "Dang cap nhat" : input.address();
-        event.city = blank(input.city()) ? "TP. Ho Chi Minh" : input.city();
+        event.address = blank(input.address()) ? "Đang cập nhật" : input.address();
+        event.city = blank(input.city()) ? "TP. Hồ Chí Minh" : input.city();
         event.startAt = parseInstant(input.startAt(), 20, 0);
         event.endAt = input.endAt() == null || input.endAt().isBlank()
                 ? event.startAt.plusSeconds(2 * 3600)
                 : parseInstant(input.endAt(), 22, 0);
+        validateEventDates(null, null, event.startAt, event.endAt);
         event.createdAt = Instant.now();
         event.status = "PENDING";
-        for (TicketInput ticket : input.tickets()) {
-            TicketTypeDef def = new TicketTypeDef();
-            def.id = sequence.next("ticket");
-            def.name = ticket.name() == null ? "Standard" : ticket.name();
-            def.price = ticket.price() == null ? BigDecimal.ZERO : ticket.price();
-            def.quota = ticket.quota() == null ? 0 : ticket.quota();
-            def.maxPerOrder = ticket.maxPerOrder() == null ? 4 : ticket.maxPerOrder();
-            event.ticketTypes.add(def);
-        }
+        event.ticketTypes.addAll(input.tickets().stream().map(CatalogService::newTicket).toList());
+        event.id = sequence.next("event");
+        event.slug = slugify(event.title) + "-" + event.id;
+        event.ticketTypes.forEach(def -> def.id = sequence.next("ticket"));
         events.save(event);
         ensureEventStock(event);
         publishChanged("EVENT", event.id);
@@ -220,19 +241,20 @@ public class CatalogService {
     }
 
     public CreatedTour createTour(Long organizerId, TourInput input) {
-        if (input.title() == null || input.title().isBlank()) {
-            throw AppException.badRequest("Tieu de tour khong duoc de trong");
+        String title = requireTitle(input.title());
+        if (input.schedules() != null) {
+            requireNoNullElements(input.schedules(), "Lịch khởi hành không được để trống");
         }
         Tour tour = new Tour();
-        tour.id = sequence.next("tour");
         tour.organizerId = organizerId;
-        tour.title = input.title().trim();
-        tour.slug = slugify(tour.title) + "-" + tour.id;
+        tour.title = title;
         tour.destination = input.destination() == null ? "" : input.destination();
         tour.departureCity = input.departureCity() == null ? "" : input.departureCity();
         tour.durationDays = input.durationDays() == null ? 2 : input.durationDays();
         tour.durationNights = input.durationNights() == null ? 1 : input.durationNights();
         tour.basePrice = input.basePrice() == null ? BigDecimal.ZERO : input.basePrice();
+        validateDuration(tour.durationDays, tour.durationNights);
+        requirePrice(tour.basePrice);
         tour.description = input.description();
         tour.coverImageUrl = input.coverImageUrl();
         tour.highlights = parseLines(input.highlights());
@@ -242,17 +264,12 @@ public class CatalogService {
         tour.status = "PENDING";
         if (input.schedules() != null) {
             for (ScheduleInput schedule : input.schedules()) {
-                ScheduleDef def = new ScheduleDef();
-                def.id = sequence.next("schedule");
-                def.departureDate = schedule.departureDate();
-                def.returnDate = schedule.returnDate() == null && schedule.departureDate() != null
-                        ? schedule.departureDate().plusDays(Math.max(1, tour.durationDays - 1))
-                        : schedule.returnDate();
-                def.price = schedule.price() == null ? tour.basePrice : schedule.price();
-                def.seatsTotal = schedule.seatsTotal() == null ? 0 : schedule.seatsTotal();
-                tour.schedules.add(def);
+                tour.schedules.add(newSchedule(schedule, tour));
             }
         }
+        tour.id = sequence.next("tour");
+        tour.slug = slugify(tour.title) + "-" + tour.id;
+        tour.schedules.forEach(def -> def.id = sequence.next("schedule"));
         tours.save(tour);
         ensureTourStock(tour);
         publishChanged("TOUR", tour.id);
@@ -275,12 +292,20 @@ public class CatalogService {
 
     public OrgEvent updateEvent(Long organizerId, Long id, EventInput input) {
         Event event = events.findById(id)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay su kien"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"));
         if (!event.organizerId.equals(organizerId)) {
-            throw AppException.forbidden("Ban khong co quyen sua su kien nay");
+            throw AppException.forbidden("Bạn không có quyền sửa sự kiện này");
         }
-        if (input.title() != null && !input.title().isBlank()) {
-            event.title = input.title().trim();
+        String title = input.title() == null ? null : requireTitle(input.title());
+        if (input.tickets() != null) {
+            requireNoNullElements(input.tickets(), "Loại vé không được để trống");
+            requireQuotaCoversSold(event, input.tickets());
+        }
+        List<Object> reviewedBefore = reviewedValues(event);
+        Instant startBefore = event.startAt;
+        Instant endBefore = event.endAt;
+        if (title != null) {
+            event.title = title;
         }
         if (input.category() != null && !input.category().isBlank()) {
             event.category = input.category();
@@ -306,26 +331,34 @@ public class CatalogService {
         if (!blank(input.endAt())) {
             event.endAt = parseInstant(input.endAt(), 22, 0);
         }
-        if (input.tickets() != null && !input.tickets().isEmpty()) {
+        validateEventDates(startBefore, endBefore, event.startAt, event.endAt);
+        if (input.tickets() != null) {
             for (int i = 0; i < input.tickets().size(); i++) {
                 TicketInput ticket = input.tickets().get(i);
                 if (i < event.ticketTypes.size()) {
                     TicketTypeDef def = event.ticketTypes.get(i);
                     def.name = ticket.name() == null ? def.name : ticket.name();
-                    def.price = ticket.price() == null ? def.price : ticket.price();
-                    def.quota = ticket.quota() == null ? def.quota : ticket.quota();
-                    def.maxPerOrder = ticket.maxPerOrder() == null ? def.maxPerOrder : ticket.maxPerOrder();
+                    if (ticket.price() != null) {
+                        def.price = requirePrice(ticket.price());
+                    }
+                    if (ticket.quota() != null) {
+                        def.quota = requirePositive(ticket.quota(), "Số lượng vé phải từ 1 trở lên");
+                    }
+                    if (ticket.maxPerOrder() != null) {
+                        def.maxPerOrder = requirePositive(ticket.maxPerOrder(),
+                                "Số vé tối đa mỗi đơn phải từ 1 trở lên");
+                    }
                 } else {
-                    TicketTypeDef def = new TicketTypeDef();
-                    def.id = sequence.next("ticket");
-                    def.name = ticket.name() == null ? "Standard" : ticket.name();
-                    def.price = ticket.price() == null ? BigDecimal.ZERO : ticket.price();
-                    def.quota = ticket.quota() == null ? 0 : ticket.quota();
-                    def.maxPerOrder = ticket.maxPerOrder() == null ? 4 : ticket.maxPerOrder();
-                    event.ticketTypes.add(def);
+                    event.ticketTypes.add(newTicket(ticket));
                 }
             }
         }
+        if ("PUBLISHED".equals(event.status) && !reviewedBefore.equals(reviewedValues(event))) {
+            event.status = "PENDING";
+        }
+        // Ids are allocated only after every check passed, so a rejected request writes nothing.
+        event.ticketTypes.stream().filter(def -> def.id == null)
+                .forEach(def -> def.id = sequence.next("ticket"));
         events.save(event);
         ensureEventStock(event);
         publishChanged("EVENT", event.id);
@@ -338,13 +371,14 @@ public class CatalogService {
 
     public String deleteEvent(Long organizerId, Long id) {
         Event event = events.findById(id)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay su kien"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"));
         if (!event.organizerId.equals(organizerId)) {
-            throw AppException.forbidden("Ban khong co quyen xoa su kien nay");
+            throw AppException.forbidden("Bạn không có quyền xoá sự kiện này");
         }
-        Map<Long, Integer> sold = inventory.sold("TICKET",
-                event.ticketTypes.stream().map(t -> t.id).toList());
-        int totalSold = event.ticketTypes.stream().mapToInt(t -> sold.getOrDefault(t.id, 0)).sum();
+        // Creates rows that were never synced, so a missing row below means inventory did not answer.
+        ensureEventStock(event);
+        Map<Long, Integer> sold = requireSold("TICKET", event.ticketTypes.stream().map(t -> t.id).toList());
+        int totalSold = sold.values().stream().mapToInt(Integer::intValue).sum();
         if (totalSold > 0) {
             event.status = "CANCELLED";
             events.save(event);
@@ -358,12 +392,19 @@ public class CatalogService {
 
     public OrgTour updateTour(Long organizerId, Long id, TourInput input) {
         Tour tour = tours.findById(id)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay tour"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy tour"));
         if (!tour.organizerId.equals(organizerId)) {
-            throw AppException.forbidden("Ban khong co quyen sua tour nay");
+            throw AppException.forbidden("Bạn không có quyền sửa tour này");
         }
-        if (input.title() != null && !input.title().isBlank()) {
-            tour.title = input.title().trim();
+        String title = input.title() == null ? null : requireTitle(input.title());
+        if (input.schedules() != null) {
+            requireNoNullElements(input.schedules(), "Lịch khởi hành không được để trống");
+            requireSeatsCoverSold(tour, input.schedules());
+        }
+        List<Object> reviewedBefore = reviewedValues(tour);
+        int daysBefore = tour.durationDays;
+        if (title != null) {
+            tour.title = title;
         }
         if (input.destination() != null) {
             tour.destination = input.destination();
@@ -372,13 +413,16 @@ public class CatalogService {
             tour.departureCity = input.departureCity();
         }
         if (input.durationDays() != null) {
-            tour.durationDays = input.durationDays();
+            tour.durationDays = requirePositive(input.durationDays(), "Số ngày phải từ 1 trở lên");
         }
         if (input.durationNights() != null) {
+            if (input.durationNights() < 0) {
+                throw AppException.badRequest("Số đêm không được âm");
+            }
             tour.durationNights = input.durationNights();
         }
         if (input.basePrice() != null) {
-            tour.basePrice = input.basePrice();
+            tour.basePrice = requirePrice(input.basePrice());
         }
         if (input.description() != null) {
             tour.description = input.description();
@@ -395,30 +439,22 @@ public class CatalogService {
         if (input.excluded() != null) {
             tour.excluded = parseLines(input.excluded());
         }
-        if (input.schedules() != null && !input.schedules().isEmpty()) {
+        if (input.schedules() != null) {
             for (int i = 0; i < input.schedules().size(); i++) {
                 ScheduleInput schedule = input.schedules().get(i);
                 if (i < tour.schedules.size()) {
-                    ScheduleDef def = tour.schedules.get(i);
-                    def.departureDate = schedule.departureDate() == null ? def.departureDate : schedule.departureDate();
-                    def.returnDate = schedule.returnDate() == null && def.departureDate != null
-                            ? def.departureDate.plusDays(Math.max(1, tour.durationDays - 1))
-                            : schedule.returnDate();
-                    def.price = schedule.price() == null ? def.price : schedule.price();
-                    def.seatsTotal = schedule.seatsTotal() == null ? def.seatsTotal : schedule.seatsTotal();
+                    applySchedule(tour.schedules.get(i), schedule, tour.durationDays,
+                            tour.durationDays != daysBefore);
                 } else {
-                    ScheduleDef def = new ScheduleDef();
-                    def.id = sequence.next("schedule");
-                    def.departureDate = schedule.departureDate();
-                    def.returnDate = schedule.returnDate() == null && schedule.departureDate() != null
-                            ? schedule.departureDate.plusDays(Math.max(1, tour.durationDays - 1))
-                            : schedule.returnDate();
-                    def.price = schedule.price() == null ? tour.basePrice : schedule.price();
-                    def.seatsTotal = schedule.seatsTotal() == null ? 0 : schedule.seatsTotal();
-                    tour.schedules.add(def);
+                    tour.schedules.add(newSchedule(schedule, tour));
                 }
             }
         }
+        if ("PUBLISHED".equals(tour.status) && !reviewedBefore.equals(reviewedValues(tour))) {
+            tour.status = "PENDING";
+        }
+        tour.schedules.stream().filter(def -> def.id == null)
+                .forEach(def -> def.id = sequence.next("schedule"));
         tours.save(tour);
         ensureTourStock(tour);
         publishChanged("TOUR", tour.id);
@@ -431,13 +467,13 @@ public class CatalogService {
 
     public String deleteTour(Long organizerId, Long id) {
         Tour tour = tours.findById(id)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay tour"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy tour"));
         if (!tour.organizerId.equals(organizerId)) {
-            throw AppException.forbidden("Ban khong co quyen xoa tour nay");
+            throw AppException.forbidden("Bạn không có quyền xoá tour này");
         }
-        Map<Long, Integer> sold = inventory.sold("SCHEDULE",
-                tour.schedules.stream().map(s -> s.id).toList());
-        int totalSold = tour.schedules.stream().mapToInt(s -> sold.getOrDefault(s.id, 0)).sum();
+        ensureTourStock(tour);
+        Map<Long, Integer> sold = requireSold("SCHEDULE", tour.schedules.stream().map(s -> s.id).toList());
+        int totalSold = sold.values().stream().mapToInt(Integer::intValue).sum();
         if (totalSold > 0) {
             tour.status = "CANCELLED";
             tours.save(tour);
@@ -463,20 +499,20 @@ public class CatalogService {
     public String setContentStatus(String type, Long id, String status) {
         String normalized = status == null ? "" : status.trim().toUpperCase();
         if (!List.of("PUBLISHED", "REJECTED", "PENDING").contains(normalized)) {
-            throw AppException.badRequest("Trang thai khong hop le");
+            throw AppException.badRequest("Trạng thái không hợp lệ");
         }
         if ("EVENT".equalsIgnoreCase(type)) {
-            Event event = events.findById(id).orElseThrow(() -> AppException.notFound("Khong tim thay su kien"));
+            Event event = events.findById(id).orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"));
             event.status = normalized;
             events.save(event);
             ensureEventStock(event);
         } else if ("TOUR".equalsIgnoreCase(type)) {
-            Tour tour = tours.findById(id).orElseThrow(() -> AppException.notFound("Khong tim thay tour"));
+            Tour tour = tours.findById(id).orElseThrow(() -> AppException.notFound("Không tìm thấy tour"));
             tour.status = normalized;
             tours.save(tour);
             ensureTourStock(tour);
         } else {
-            throw AppException.badRequest("Loai noi dung khong hop le");
+            throw AppException.badRequest("Loại nội dung không hợp lệ");
         }
         publishChanged(type.toUpperCase(), id);
         return normalized;
@@ -499,7 +535,7 @@ public class CatalogService {
                     if (ids.contains(ticket.id)) {
                         result.add(new ItemMeta("TICKET", ticket.id, event.title + " - " + ticket.name,
                                 ticket.price, ticket.maxPerOrder, event.organizerId, event.id, event.title,
-                                event.status));
+                                event.status, event.startAt));
                     }
                 }
             }
@@ -513,12 +549,35 @@ public class CatalogService {
                     if (ids.contains(schedule.id)) {
                         result.add(new ItemMeta("SCHEDULE", schedule.id,
                                 tour.title + " - " + schedule.departureDate, schedule.price, 10,
-                                tour.organizerId, tour.id, tour.title, tour.status));
+                                tour.organizerId, tour.id, tour.title, tour.status,
+                                startOfDay(schedule.departureDate)));
                     }
                 }
             }
         }
         return result;
+    }
+
+    /** Full snapshot of what is on sale, used by the AI service to rebuild its index. */
+    public PublishedContent publishedContent() {
+        List<PublishedEvent> publishedEvents = events.findByStatusOrderByStartAtAsc("PUBLISHED").stream()
+                .map(event -> new PublishedEvent(event.id, event.title, event.slug, event.category,
+                        event.description, event.venueName, event.address, event.city, event.startAt,
+                        event.endAt, event.minPrice(), event.coverImageUrl,
+                        event.ticketTypes.stream()
+                                .map(ticket -> new PublishedTicket(ticket.name, ticket.price))
+                                .toList()))
+                .toList();
+        List<PublishedTour> publishedTours = tours.findByStatusOrderByCreatedAtDesc("PUBLISHED").stream()
+                .map(tour -> new PublishedTour(tour.id, tour.title, tour.slug, tour.destination,
+                        tour.departureCity, tour.durationDays, tour.durationNights, tour.basePrice,
+                        tour.coverImageUrl, tour.description, tour.highlights, tour.included, tour.excluded,
+                        tour.schedules.stream()
+                                .map(schedule -> new PublishedSchedule(schedule.departureDate,
+                                        schedule.returnDate, schedule.price))
+                                .toList()))
+                .toList();
+        return new PublishedContent(publishedEvents, publishedTours);
     }
 
     public boolean ownedBy(String refType, Long refId, Long organizerId) {
@@ -569,6 +628,197 @@ public class CatalogService {
                 .toList());
     }
 
+    // Fields an admin has to approve again; category, cover image and highlights are not part of it.
+    private static List<Object> reviewedValues(Event event) {
+        return Arrays.asList(text(event.title), text(event.description), millis(event.startAt),
+                millis(event.endAt), text(event.venueName), text(event.address), text(event.city),
+                event.ticketTypes.stream()
+                        .map(t -> Arrays.asList(text(t.name), amount(t.price), t.quota, t.maxPerOrder))
+                        .toList());
+    }
+
+    private static List<Object> reviewedValues(Tour tour) {
+        return Arrays.asList(text(tour.title), text(tour.description), text(tour.destination),
+                text(tour.departureCity), tour.durationDays, tour.durationNights, amount(tour.basePrice),
+                lines(tour.included), lines(tour.excluded),
+                tour.schedules.stream()
+                        .map(s -> Arrays.asList(s.departureDate, s.returnDate, amount(s.price), s.seatsTotal))
+                        .toList());
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static List<String> lines(List<String> value) {
+        return value == null ? List.of() : value;
+    }
+
+    // Equal amounts with different scales must compare as equal, like BigDecimal.compareTo.
+    private static BigDecimal amount(BigDecimal value) {
+        return value == null ? null : value.stripTrailingZeros();
+    }
+
+    // MongoDB keeps milliseconds only.
+    private static Instant millis(Instant value) {
+        return value == null ? null : value.truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    private static String requireTitle(String value) {
+        String title = value == null ? "" : value.trim();
+        if (title.isEmpty() || title.length() > MAX_TITLE_LENGTH) {
+            throw AppException.badRequest("Tiêu đề phải có từ 1 đến " + MAX_TITLE_LENGTH + " ký tự");
+        }
+        return title;
+    }
+
+    private static BigDecimal requirePrice(BigDecimal price) {
+        if (price.signum() < 0 || price.compareTo(MAX_PRICE) > 0) {
+            throw AppException.badRequest("Giá phải nằm trong khoảng từ 0 đến " + MAX_PRICE);
+        }
+        return price;
+    }
+
+    private static int requirePositive(int value, String message) {
+        if (value < 1) {
+            throw AppException.badRequest(message);
+        }
+        return value;
+    }
+
+    private static void requireNoNullElements(List<?> values, String message) {
+        if (values.stream().anyMatch(Objects::isNull)) {
+            throw AppException.badRequest(message);
+        }
+    }
+
+    private static void validateDuration(int days, int nights) {
+        requirePositive(days, "Số ngày phải từ 1 trở lên");
+        if (nights < 0) {
+            throw AppException.badRequest("Số đêm không được âm");
+        }
+    }
+
+    // Unchanged dates are accepted as they are, so past content can still be edited.
+    private static void validateEventDates(Instant startBefore, Instant endBefore,
+                                           Instant startAt, Instant endAt) {
+        boolean startChanged = !Objects.equals(millis(startBefore), millis(startAt));
+        boolean endChanged = !Objects.equals(millis(endBefore), millis(endAt));
+        Instant now = Instant.now();
+        if (startChanged && !startAt.isAfter(now)) {
+            throw AppException.badRequest("Thời gian bắt đầu phải ở tương lai");
+        }
+        if ((startChanged || endChanged) && endAt != null && startAt != null && !endAt.isAfter(startAt)) {
+            throw AppException.badRequest("Thời gian kết thúc phải sau thời gian bắt đầu");
+        }
+        if (endChanged && !endAt.isAfter(now)) {
+            throw AppException.badRequest("Thời gian kết thúc phải ở tương lai");
+        }
+    }
+
+    private static TicketTypeDef newTicket(TicketInput input) {
+        TicketTypeDef def = new TicketTypeDef();
+        def.name = input.name() == null ? "Standard" : input.name();
+        def.price = requirePrice(input.price() == null ? BigDecimal.ZERO : input.price());
+        def.quota = requirePositive(input.quota() == null ? 0 : input.quota(),
+                "Số lượng vé phải từ 1 trở lên");
+        def.maxPerOrder = requirePositive(input.maxPerOrder() == null ? 4 : input.maxPerOrder(),
+                "Số vé tối đa mỗi đơn phải từ 1 trở lên");
+        return def;
+    }
+
+    private static ScheduleDef newSchedule(ScheduleInput input, Tour tour) {
+        ScheduleDef def = new ScheduleDef();
+        def.price = tour.basePrice;
+        if (input.seatsTotal() == null) {
+            throw AppException.badRequest("Số chỗ phải từ 1 trở lên");
+        }
+        applySchedule(def, input, tour.durationDays, false);
+        return def;
+    }
+
+    private static void applySchedule(ScheduleDef def, ScheduleInput input, int durationDays,
+                                      boolean durationChanged) {
+        LocalDate departure = input.departureDate() == null ? def.departureDate : input.departureDate();
+        if (departure == null) {
+            throw AppException.badRequest("Thiếu ngày khởi hành");
+        }
+        boolean departureChanged = !departure.equals(def.departureDate);
+        LocalDate returning = input.returnDate();
+        if (returning == null) {
+            returning = departureChanged || durationChanged || def.returnDate == null
+                    ? departure.plusDays(Math.max(1, durationDays - 1))
+                    : def.returnDate;
+        }
+        boolean returnChanged = !returning.equals(def.returnDate);
+        LocalDate today = LocalDate.now(ZONE);
+        if (departureChanged && !departure.isAfter(today)) {
+            throw AppException.badRequest("Ngày khởi hành phải ở tương lai");
+        }
+        if ((departureChanged || returnChanged) && returning.isBefore(departure)) {
+            throw AppException.badRequest("Ngày về không được trước ngày khởi hành");
+        }
+        if (returnChanged && !returning.isAfter(today)) {
+            throw AppException.badRequest("Ngày về phải ở tương lai");
+        }
+        def.departureDate = departure;
+        def.returnDate = returning;
+        if (input.price() != null) {
+            def.price = requirePrice(input.price());
+        }
+        if (input.seatsTotal() != null) {
+            def.seatsTotal = requirePositive(input.seatsTotal(), "Số chỗ phải từ 1 trở lên");
+        }
+    }
+
+    private void requireQuotaCoversSold(Event event, List<TicketInput> inputs) {
+        Map<Long, Integer> reduced = new LinkedHashMap<>();
+        for (int i = 0; i < Math.min(inputs.size(), event.ticketTypes.size()); i++) {
+            TicketTypeDef def = event.ticketTypes.get(i);
+            Integer quota = inputs.get(i).quota();
+            if (quota != null && quota >= 1 && quota < def.quota) {
+                reduced.put(def.id, quota);
+            }
+        }
+        if (!reduced.isEmpty()) {
+            ensureEventStock(event);
+            requireNotBelowSold("TICKET", reduced);
+        }
+    }
+
+    private void requireSeatsCoverSold(Tour tour, List<ScheduleInput> inputs) {
+        Map<Long, Integer> reduced = new LinkedHashMap<>();
+        for (int i = 0; i < Math.min(inputs.size(), tour.schedules.size()); i++) {
+            ScheduleDef def = tour.schedules.get(i);
+            Integer seats = inputs.get(i).seatsTotal();
+            if (seats != null && seats >= 1 && seats < def.seatsTotal) {
+                reduced.put(def.id, seats);
+            }
+        }
+        if (!reduced.isEmpty()) {
+            ensureTourStock(tour);
+            requireNotBelowSold("SCHEDULE", reduced);
+        }
+    }
+
+    private void requireNotBelowSold(String refType, Map<Long, Integer> totals) {
+        Map<Long, Integer> sold = requireSold(refType, List.copyOf(totals.keySet()));
+        totals.forEach((id, total) -> {
+            if (total < sold.get(id)) {
+                throw AppException.badRequest("Số lượng không được thấp hơn số đã bán (" + sold.get(id) + ")");
+            }
+        });
+    }
+
+    // A missing row means inventory did not answer: refuse rather than assume nothing was sold.
+    private Map<Long, Integer> requireSold(String refType, List<Long> ids) {
+        Map<Long, Integer> sold = inventory.sold(refType, ids);
+        if (!sold.keySet().containsAll(ids)) {
+            throw AppException.conflict("Chưa kiểm tra được số vé đã bán, vui lòng thử lại");
+        }
+        return sold;
+    }
+
     private EventCard eventCard(Event event) {
         return new EventCard(event.id, event.title, event.slug, event.category, event.coverImageUrl,
                 event.startAt, event.venueName, event.city, event.minPrice());
@@ -586,6 +836,10 @@ public class CatalogService {
         } catch (RuntimeException ex) {
             log.warn("Khong gui duoc su kien catalog: {}", ex.getMessage());
         }
+    }
+
+    private static Instant startOfDay(LocalDate date) {
+        return date == null ? null : date.atStartOfDay(ZONE).toInstant();
     }
 
     private static boolean blank(String value) {
@@ -619,7 +873,7 @@ public class CatalogService {
         try {
             return LocalDateTime.parse(value).atZone(ZONE).toInstant();
         } catch (Exception ex) {
-            throw AppException.badRequest("Thoi gian khong hop le: " + value);
+            throw AppException.badRequest("Thời gian không hợp lệ: " + value);
         }
     }
 

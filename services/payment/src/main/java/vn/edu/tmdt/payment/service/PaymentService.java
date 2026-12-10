@@ -34,21 +34,21 @@ public class PaymentService {
     @Transactional
     public PaymentView pay(String code, Long userId, String email, String method) {
         if (userId == null) {
-            throw AppException.unauthorized("Ban can dang nhap");
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
         OrderClient.InternalBooking booking = orders.get(code);
         if (!userId.equals(booking.userId())) {
-            throw AppException.unauthorized("Khong phai chu don hang");
+            throw AppException.unauthorized("Không phải chủ đơn hàng");
         }
         Payment existing = payments.findByBookingCode(code).orElse(null);
         if (existing != null) {
             return view(existing);
         }
         if (!"PENDING".equals(booking.status())) {
-            throw AppException.conflict("Don hang khong o trang thai cho thanh toan");
+            throw AppException.conflict("Đơn hàng không ở trạng thái chờ thanh toán");
         }
         if (booking.expiresAt() != null && booking.expiresAt().isBefore(Instant.now())) {
-            throw AppException.conflict("Don hang da het thoi gian giu cho");
+            throw AppException.conflict("Đơn hàng đã hết thời gian giữ chỗ");
         }
 
         PaymentGateway gateway = resolveGateway(method);
@@ -87,7 +87,7 @@ public class PaymentService {
     @Transactional(readOnly = true)
     public PaymentView mockReturn(String txnRef) {
         Payment payment = payments.findByTxnRef(txnRef)
-                .orElseThrow(() -> AppException.notFound("Khong tim thay giao dich"));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy giao dịch"));
         return view(payment);
     }
 

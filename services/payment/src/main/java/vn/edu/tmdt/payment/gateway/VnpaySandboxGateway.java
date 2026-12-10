@@ -21,7 +21,7 @@ public class VnpaySandboxGateway implements PaymentGateway {
         String txnRef = "VNP-" + payment.bookingCode + "-"
                 + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         String signature = hmacSha512("VNPAY_SANDBOX_SECRET", txnRef + "|" + payment.amount);
-        return new Result(true, txnRef, "Thanh toan VNPay Sandbox thanh cong (sig=" + signature.substring(0, 12) + ")");
+        return new Result(true, txnRef, "Thanh toán VNPay Sandbox thành công (sig=" + signature.substring(0, 12) + ")");
     }
 
     private static String hmacSha512(String secret, String data) {

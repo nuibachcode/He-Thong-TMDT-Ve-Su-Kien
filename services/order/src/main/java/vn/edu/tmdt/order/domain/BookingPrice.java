@@ -17,7 +17,7 @@ public record BookingPrice(
         totalAmount = totalAmount.setScale(2, RoundingMode.HALF_UP);
         if (subtotal.signum() < 0 || discountAmount.signum() < 0 || totalAmount.signum() < 0
                 || subtotal.subtract(discountAmount).compareTo(totalAmount) != 0) {
-            throw new IllegalArgumentException("Tong tien don hang khong hop le");
+            throw new IllegalArgumentException("Tổng tiền đơn hàng không hợp lệ");
         }
     }
 

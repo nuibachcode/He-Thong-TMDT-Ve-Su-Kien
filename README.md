@@ -81,7 +81,9 @@ Xem [thiết kế DDD, UML và đối chiếu quy tắc nghiệp vụ](docs/09-k
 
 ## 3. AI/RAG
 
-- Dữ liệu mẫu: 4 sự kiện, 5 tour, 4 tài liệu chính sách (hoàn/hủy, thanh toán, vé QR, trẻ em/hành lý).
+- Dữ liệu mẫu: Catalog seed 4 sự kiện và 5 tour vào database trống; AI service đi kèm 4 tài liệu chính sách (hoàn/hủy, thanh toán, vé QR, trẻ em/hành lý).
+- Ngày diễn ra và khởi hành mẫu được tính tương đối từ lúc seed, chỉ áp dụng cho database mới. Volume cũ vẫn giữ ngày cố định cũ; `docker compose down -v` tạo lại dữ liệu mẫu nhưng **xoá toàn bộ dữ liệu**.
+- Nguồn lập chỉ mục: sự kiện/tour đang công bố lấy từ Catalog (`GET /internal/content/published`) và chính sách từ file seed. AI lập lại chỉ mục khi khởi động, khi Catalog báo thay đổi hoặc khi admin gọi reindex.
 - Pipeline: ingest → chunk 1.400 ký tự → embedding → pgvector top-k → prompt + guardrail → trả lời kèm citation.
 - `AI_PROVIDER=mock` (mặc định): embedding lexical + trả lời trích xuất, **không cần Internet/quota**.
 - `AI_PROVIDER=gemini` + `GEMINI_API_KEY=...`: dùng `gemini-embedding-001` (768 chiều) và `gemini-3.5-flash`.
@@ -94,12 +96,14 @@ Endpoint chính:
 | Method | Path | Ghi chú |
 |---|---|---|
 | POST | `/api/ai/chat` | `{sessionId?, message}` |
+| GET | `/api/ai/chat/{sessionId}/messages` | phiên của khách vãng lai bắt buộc đúng `X-Guest-Key` |
 | GET | `/api/ai/recommendations?limit&interests` | trộn sự kiện + tour |
 | GET/PUT | `/api/ai/interests` | cần đăng nhập |
 | POST | `/api/ai/feedback` | `{messageId, rating}` |
 | POST | `/api/ai/reindex` | ADMIN |
 | GET | `/api/ai/metrics` | ADMIN |
 | GET | `/api/ai/health` | trạng thái + provider + số chunk |
+| POST | `/api/organizer/ai/describe` | `{destination, days, interests}`, ORGANIZER hoặc ADMIN |
 
 Ví dụ câu hỏi demo:
 
@@ -166,7 +170,7 @@ cd services/catalog;   $env:MONGO_HOST='localhost'; $env:INVENTORY_URL='http://l
 cd services/inventory; $env:DB_HOST='localhost'; mvn spring-boot:run
 cd services/order;     $env:DB_HOST='localhost'; mvn spring-boot:run
 cd services/payment;   $env:DB_HOST='localhost'; mvn spring-boot:run
-cd services/ai;        mvn spring-boot:run
+cd services/ai;        $env:RABBITMQ_USER='tmdt'; $env:RABBITMQ_PASSWORD='tmdt123'; mvn spring-boot:run
 cd services/gateway;   mvn spring-boot:run
 cd frontend;           npm install; npm run dev
 ```
@@ -181,9 +185,11 @@ cd frontend;           npm install; npm run dev
   Payment (PostgreSQL), AI (pgvector/Mongo/Redis/RabbitMQ) — mỗi service database riêng.
 - Luồng mua vé → giữ chỗ PostgreSQL → thanh toán mô phỏng → QR → soát vé. Redis giữ TTL bổ trợ.
 - Aggregate `Booking` sở hữu dòng đơn, đóng gói `BookingPrice` và kiểm soát vòng đời. Khóa bản ghi điều phối cạnh tranh giữa xác nhận, hủy và hết hạn.
-- AI RAG Gemini/lexical, citation có link, gợi ý theo sở hữu/độ phổ biến, cache, rate limit, reindex, metrics.
+- AI RAG Gemini/lexical, citation có link, gợi ý theo sở thích/độ phổ biến, cache, rate limit, reindex, metrics.
 - Frontend chat + gợi ý + huỷ đơn + admin khoá user + organizer soát vé.
 - Saga compensation: order gọi inventory release khi huỷ/hết hạn; job hết hạn ở cả hai phía.
+- Ràng buộc nghiệp vụ: không đặt sự kiện/lịch đã diễn ra; đơn đã thanh toán không huỷ được sau giờ diễn ra (trừ khi nội dung đã `CANCELLED`) hoặc khi vé đã soát; chỉ người đã mua mới đánh giá được; sửa trường quan trọng của nội dung đã công bố thì phải duyệt lại.
+- Tài khoản bị khoá mất quyền ngay ở request kế tiếp (Gateway hỏi Identity, không cache).
 
 Còn có thể nâng cấp:
 
@@ -197,5 +203,7 @@ Còn có thể nâng cấp:
 - PostgreSQL dùng `pgvector/pgvector:pg16`; extension `vector` tạo trong `ai_db`.
 - R2DBC không bind trực tiếp kiểu `vector`; repository dựng literal số từ embedding (an toàn, không chứa input người dùng).
 - Header `X-User-*` chỉ do gateway gắn sau khi xác thực; client gửi lên sẽ bị xoá.
+- Gọi nội bộ giữa service ngoài luồng đặt vé: Gateway → Identity (trạng thái tài khoản), Catalog → Order (kiểm tra đã mua trước khi đánh giá), AI → Catalog (nội dung công bố).
+- Trên API cần đăng nhập, tài khoản bị khoá nhận 401; Identity không trả lời được thì nhận 503.
 - Guest chat dùng `X-Guest-Key` (UUID lưu localStorage) để giữ phiên và rate limit.
 - `.env` chứa Gemini key và không được commit; chỉ commit `.env.example`.

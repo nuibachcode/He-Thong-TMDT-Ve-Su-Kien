@@ -91,7 +91,7 @@ public class AiController {
     public Mono<ApiResponse<String>> feedback(@Valid @RequestBody FeedbackRequest request,
                                               @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return rag.feedback(request.messageId(), parseUserId(userId), request.rating(), request.comment())
-                .thenReturn(ApiResponse.ok("Cam on ban da danh gia", "ok"));
+                .thenReturn(ApiResponse.ok("Cảm ơn bạn đã đánh giá", "ok"));
     }
 
     @GetMapping("/recommendations")
@@ -122,10 +122,10 @@ public class AiController {
     public Mono<ApiResponse<Map<String, Object>>> reindex(
             @RequestHeader(value = "X-User-Role", required = false) String role) {
         if (!"ADMIN".equals(role)) {
-            return Mono.error(ApiException.forbidden("Chi ADMIN duoc reindex"));
+            return Mono.error(ApiException.forbidden("Chỉ ADMIN được reindex"));
         }
         return ingest.reindexAll()
-                .map(count -> ApiResponse.ok("Da reindex " + count + " chunk",
+                .map(count -> ApiResponse.ok("Đã reindex " + count + " chunk",
                         Map.of("chunks", count, "provider", ingest.provider())));
     }
 
@@ -133,7 +133,7 @@ public class AiController {
     public Mono<ApiResponse<AiMetrics>> metrics(
             @RequestHeader(value = "X-User-Role", required = false) String role) {
         if (!"ADMIN".equals(role)) {
-            return Mono.error(ApiException.forbidden("Chi ADMIN duoc xem metrics"));
+            return Mono.error(ApiException.forbidden("Chỉ ADMIN được xem metrics"));
         }
         return chat.metrics().map(ApiResponse::ok);
     }
@@ -156,7 +156,7 @@ public class AiController {
     private Long requireUser(String userId) {
         Long id = parseUserId(userId);
         if (id == null) {
-            throw ApiException.unauthorized("Ban can dang nhap de luu so thich");
+            throw ApiException.unauthorized("Bạn cần đăng nhập để lưu sở thích");
         }
         return id;
     }

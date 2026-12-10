@@ -84,6 +84,8 @@ try {
     $standardId = ($details.tickets | Where-Object { $_.name -eq 'Standard' }).id
     $lastSeatId = ($details.tickets | Where-Object { $_.name -eq 'Last seat' }).id
     Assert-That ($standardId -and $lastSeatId) 'Expected both published ticket types'
+    $review = @{ targetType = 'EVENT'; targetId = $event.id; rating = 5; comment = 'Smoke review' }
+    $null = Invoke-Api POST '/api/reviews' $customer $review 403
 
     $voucher = Invoke-Api POST '/api/admin/vouchers' $admin @{
         code = "SMOKE$suffix"; discountType = 'FIXED'; discountValue = 25000; usageLimit = 1; validDays = 1
@@ -106,7 +108,10 @@ try {
     $null = Invoke-Api POST '/api/organizer/checkin' $organizer $checkin 409
     $tickets = @(Invoke-Api GET "/api/bookings/$($booking.code)/tickets" $customer)
     Assert-That $tickets[0].checkedInAt 'Expected the check-in timestamp'
-    Write-Host "PASS approval, booking $($booking.code), payment replay, QR and check-in"
+    $null = Invoke-Api POST "/api/bookings/$($booking.code)/cancel" $customer -ExpectedStatus 409
+    $confirmed = Invoke-Api GET "/api/bookings/$($booking.code)" $customer
+    Assert-That ($confirmed.status -eq 'CONFIRMED') 'A checked-in booking must stay confirmed'
+    Write-Host "PASS review without purchase, approval, booking $($booking.code), payment replay, QR, check-in and blocked cancellation"
 
     $voucherList = @(Invoke-Api GET '/api/admin/vouchers' $admin)
     Assert-That (($voucherList | Where-Object { $_.id -eq $voucher.id }).usedCount -eq 1) 'The voucher should be consumed once'

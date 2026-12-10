@@ -23,12 +23,12 @@ public class AuthController {
 
     @PostMapping("/register")
     public ApiResponse<AuthService.AuthView> register(@Valid @RequestBody AuthService.RegisterRequest request) {
-        return ApiResponse.ok("Dang ky thanh cong", auth.register(request));
+        return ApiResponse.ok("Đăng ký thành công", auth.register(request));
     }
 
     @PostMapping("/login")
     public ApiResponse<AuthService.AuthView> login(@Valid @RequestBody AuthService.LoginRequest request) {
-        return ApiResponse.ok("Dang nhap thanh cong", auth.login(request));
+        return ApiResponse.ok("Đăng nhập thành công", auth.login(request));
     }
 
     @GetMapping("/me")
@@ -41,7 +41,7 @@ public class AuthController {
     public ApiResponse<AuthService.UserView> updateProfile(
             @RequestHeader(value = "X-User-Email", required = false) String email,
             @Valid @RequestBody AuthService.UpdateProfileRequest request) {
-        return ApiResponse.ok("Da cap nhat ho so", auth.updateProfile(email, request));
+        return ApiResponse.ok("Đã cập nhật hồ sơ", auth.updateProfile(email, request));
     }
 
     @PostMapping("/change-password")
@@ -49,12 +49,12 @@ public class AuthController {
             @RequestHeader(value = "X-User-Email", required = false) String email,
             @Valid @RequestBody AuthService.ChangePasswordRequest request) {
         auth.changePassword(email, request);
-        return ApiResponse.ok("Da doi mat khau", "ok");
+        return ApiResponse.ok("Đã đổi mật khẩu", "ok");
     }
 
     @PostMapping("/become-organizer")
     public ApiResponse<AuthService.AuthView> becomeOrganizer(
             @RequestHeader(value = "X-User-Email", required = false) String email) {
-        return ApiResponse.ok("Da kich hoat quyen nha to chuc", auth.becomeOrganizer(email));
+        return ApiResponse.ok("Đã kích hoạt quyền nhà tổ chức", auth.becomeOrganizer(email));
     }
 }

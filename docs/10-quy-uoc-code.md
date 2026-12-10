@@ -57,7 +57,8 @@ Quy tắc:
 - Claims: `sub` (email), `uid` (user id), `role` (`CUSTOMER`/`ORGANIZER`/`ADMIN`).
 - Gateway xác thực và gắn `X-User-Id`, `X-User-Email`, `X-User-Role` cho service sau.
 - Không tin header `X-User-*` do client gửi; gateway luôn xoá trước khi gắn lại.
-- Guest chat dùng `X-Guest-Key` (UUID sinh ở frontend) để giữ phiên.
+- Gateway hỏi identity (`GET /internal/users/{id}/active`) với mỗi request có token. Trên API cần đăng nhập: tài khoản bị khoá hoặc không tồn tại trả 401, không xác minh được trả 503. Trên API công khai thì coi là khách vãng lai.
+- Guest chat dùng `X-Guest-Key` (UUID sinh ở frontend) để giữ phiên. Đọc hoặc chat tiếp trong phiên của khách bắt buộc gửi đúng `X-Guest-Key`, thiếu hoặc sai trả 403. Phiên của người đã đăng nhập chỉ chủ phiên truy cập được.
 
 ## 5. Database
 

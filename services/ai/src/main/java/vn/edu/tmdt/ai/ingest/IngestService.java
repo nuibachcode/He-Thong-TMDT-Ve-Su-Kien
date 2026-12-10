@@ -1,20 +1,34 @@
 package vn.edu.tmdt.ai.ingest;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.NumberFormat;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 import vn.edu.tmdt.ai.cache.AnswerCache;
 import vn.edu.tmdt.ai.common.ApiException;
+import vn.edu.tmdt.ai.common.TextNormalizer;
 import vn.edu.tmdt.ai.domain.EventCard;
 import vn.edu.tmdt.ai.domain.TourCard;
 import vn.edu.tmdt.ai.provider.EmbeddingRouter;
@@ -23,8 +37,8 @@ import vn.edu.tmdt.ai.repository.KnowledgeRepository;
 import vn.edu.tmdt.ai.repository.TourCardRepository;
 
 /**
- * Ingest: du lieu su kien/tour + tai lieu chinh sach -> chunk -> embedding -> pgvector.
- * Dong thoi dong bo card sang MongoDB cho recommendation.
+ * Ingest: published events/tours from catalog plus bundled policies -> chunk -> embedding -> pgvector.
+ * Also replaces the MongoDB cards used by recommendation.
  */
 @Service
 public class IngestService {
@@ -32,7 +46,21 @@ public class IngestService {
     private static final Logger log = LoggerFactory.getLogger(IngestService.class);
     private static final NumberFormat MONEY = NumberFormat.getIntegerInstance(new Locale("vi", "VN"));
 
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DATE_TIME =
+            DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
+    /** Width of knowledge_chunks.title and knowledge_chunks.url. */
+    private static final int MAX_COLUMN_LENGTH = 300;
+    private static final int DEFAULT_POPULARITY = 60;
+    private static final Map<String, String> CATEGORY_TAGS = Map.of(
+            "music", "âm nhạc", "theater", "sân khấu", "sport", "thể thao", "workshop", "workshop");
+    /** Interest keywords looked up in the text of content that has no curated tags. */
+    private static final List<String> KNOWN_INTERESTS = List.of(
+            "âm nhạc", "biển đảo", "núi", "ẩm thực", "nghỉ dưỡng", "khám phá", "gia đình");
+
     private final SeedLoader seedLoader;
+    private final CatalogClient catalog;
     private final KnowledgeRepository knowledge;
     private final EmbeddingRouter embedding;
     private final EventCardRepository eventCards;
@@ -40,9 +68,13 @@ public class IngestService {
     private final AnswerCache answerCache;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
-    public IngestService(SeedLoader seedLoader, KnowledgeRepository knowledge, EmbeddingRouter embedding,
-                         EventCardRepository eventCards, TourCardRepository tourCards, AnswerCache answerCache) {
+    private final AtomicBoolean pending = new AtomicBoolean(false);
+
+    public IngestService(SeedLoader seedLoader, CatalogClient catalog, KnowledgeRepository knowledge,
+                         EmbeddingRouter embedding, EventCardRepository eventCards,
+                         TourCardRepository tourCards, AnswerCache answerCache) {
         this.seedLoader = seedLoader;
+        this.catalog = catalog;
         this.knowledge = knowledge;
         this.embedding = embedding;
         this.eventCards = eventCards;
@@ -51,75 +83,87 @@ public class IngestService {
     }
 
     public Mono<Integer> reindexAll() {
-        if (!running.compareAndSet(false, true)) {
-            return Mono.error(ApiException.badRequest("Reindex dang chay, vui long doi"));
+        return reindex().map(Summary::chunks);
+    }
+
+    /** Rebuilds the whole index. Nothing is removed until the new content is fetched and embedded. */
+    public Mono<Summary> reindex() {
+        return Mono.defer(() -> {
+            if (!running.compareAndSet(false, true)) {
+                return Mono.error(ApiException.badRequest("Đang lập chỉ mục lại, vui lòng đợi"));
+            }
+            // This run reads the catalog from now on, so it covers every earlier request.
+            pending.set(false);
+            return Mono.zip(seedLoader.load(), catalog.published())
+                    .flatMap(tuple -> rebuild(tuple.getT1(), tuple.getT2()))
+                    .doFinally(signal -> {
+                        running.set(false);
+                        runPending();
+                    });
+        });
+    }
+
+    /** Asks for a reindex; requests arriving while one is running are merged into a single follow-up. */
+    public void requestReindex() {
+        pending.set(true);
+        runPending();
+    }
+
+    private void runPending() {
+        if (!pending.get() || running.get()) {
+            return;
         }
-        return seedLoader.load()
-                .flatMap(seed -> saveCards(seed).then(buildRows(seed)))
-                .flatMap(rows -> knowledge.deleteAll()
-                        .thenMany(Flux.fromIterable(rows)
-                                .concatMap(row -> knowledge.insert(row.sourceType(), row.sourceId(), row.title(),
-                                        row.url(), row.content(), row.contentHash(), row.provider(), row.vector())))
-                        .then(Mono.just(rows.size())))
-                .flatMap(total -> answerCache.invalidate().thenReturn(total))
-                .doOnSuccess(total -> log.info("Reindex xong: {} chunk (provider={})",
-                        total, embedding.providerName()))
-                .doFinally(signal -> running.set(false));
+        reindex()
+                .retryWhen(Retry.backoff(3, Duration.ofSeconds(5)))
+                .subscribe(
+                        summary -> log.info("Reindex theo yeu cau xong: {} chunk", summary.chunks()),
+                        error -> log.warn("Reindex theo yeu cau loi: {}", error.getMessage()));
     }
 
     public Mono<Long> count() {
         return knowledge.count();
     }
 
-    public Mono<Long> countForCurrentProvider() {
-        return knowledge.countByProvider(embedding.providerName());
-    }
-
-    /** Dong bo card sang MongoDB ma khong can embed lai (dung khi khoi dong voi index da co). */
-    public Mono<Void> syncCards() {
-        return seedLoader.load().flatMap(this::saveCards);
-    }
-
     public String provider() {
         return embedding.providerName();
     }
 
-    private Mono<Void> saveCards(SeedLoader.Loaded seed) {
-        List<EventCard> events = seed.events().stream().map(value -> {
-            EventCard card = new EventCard();
-            card.id = value.id();
-            card.title = value.title();
-            card.slug = value.slug();
-            card.category = value.category();
-            card.description = value.description();
-            card.venue = value.venue();
-            card.city = value.city();
-            card.startAt = value.startAt();
-            card.priceFrom = value.priceFrom();
-            card.coverImageUrl = value.coverImageUrl();
-            card.tags = value.tags() == null ? List.of() : value.tags();
-            card.popularity = value.popularity();
-            return card;
-        }).toList();
+    private Mono<Summary> rebuild(SeedLoader.Loaded seed, CatalogClient.Content content) {
+        return buildRows(seed, content)
+                .flatMap(rows -> replaceCards(seed, content)
+                        .then(knowledge.deleteAll())
+                        .thenMany(Flux.fromIterable(rows)
+                                .concatMap(row -> knowledge.insert(row.sourceType(), row.sourceId(), row.title(),
+                                        row.url(), row.content(), row.contentHash(), row.provider(), row.vector())))
+                        .then(answerCache.invalidate())
+                        .thenReturn(new Summary(rows.size(), content.events().size(), content.tours().size())))
+                .doOnSuccess(summary -> log.info("Reindex xong: {} chunk, {} su kien, {} tour (provider={})",
+                        summary.chunks(), summary.events(), summary.tours(), embedding.providerName()));
+    }
 
-        List<TourCard> tours = seed.tours().stream().map(value -> {
-            TourCard card = new TourCard();
-            card.id = value.id();
-            card.title = value.title();
-            card.slug = value.slug();
-            card.destination = value.destination();
-            card.departureCity = value.departureCity();
-            card.durationDays = value.durationDays();
-            card.durationNights = value.durationNights();
-            card.basePrice = value.basePrice();
-            card.coverImageUrl = value.coverImageUrl();
-            card.tags = value.tags() == null ? List.of() : value.tags();
-            card.popularity = value.popularity();
-            return card;
-        }).toList();
+    private Mono<Void> replaceCards(SeedLoader.Loaded seed, CatalogClient.Content content) {
+        Map<String, SeedLoader.EventSeed> eventSeeds = seed.events().stream()
+                .collect(Collectors.toMap(SeedLoader.EventSeed::slug, Function.identity()));
+        Map<String, SeedLoader.TourSeed> tourSeeds = seed.tours().stream()
+                .collect(Collectors.toMap(SeedLoader.TourSeed::slug, Function.identity()));
 
+        List<EventCard> events = content.events().stream()
+                .map(value -> eventCard(value, eventSeeds.get(value.slug())))
+                .toList();
+        List<TourCard> tours = content.tours().stream()
+                .map(value -> tourCard(value, tourSeeds.get(value.slug())))
+                .toList();
+
+        Set<Long> eventIds = events.stream().map(card -> card.id).collect(Collectors.toSet());
+        Set<Long> tourIds = tours.stream().map(card -> card.id).collect(Collectors.toSet());
+
+        // Save first, then drop the stale ones, so recommendation never sees an empty collection.
         return eventCards.saveAll(events)
+                .thenMany(eventCards.findAll().filter(card -> !eventIds.contains(card.id)))
+                .concatMap(eventCards::delete)
                 .thenMany(tourCards.saveAll(tours))
+                .thenMany(tourCards.findAll().filter(card -> !tourIds.contains(card.id)))
+                .concatMap(tourCards::delete)
                 .then()
                 .onErrorResume(error -> {
                     log.warn("Khong dong bo duoc card sang MongoDB: {}", error.getMessage());
@@ -127,18 +171,91 @@ public class IngestService {
                 });
     }
 
-    private Mono<List<ChunkRow>> buildRows(SeedLoader.Loaded seed) {
-        List<SourceDoc> docs = new ArrayList<>();
-        for (SeedLoader.EventSeed event : seed.events()) {
-            docs.add(new SourceDoc("EVENT", event.id(), event.title(), "/events/" + event.slug(),
-                    eventText(event)));
+    private EventCard eventCard(CatalogClient.EventItem value, SeedLoader.EventSeed seed) {
+        EventCard card = new EventCard();
+        card.id = value.id();
+        card.title = value.title();
+        card.slug = value.slug();
+        card.category = value.category();
+        card.description = value.description();
+        card.venue = value.venueName();
+        card.city = value.city();
+        card.startAt = value.startAt() == null ? null : value.startAt().toString();
+        card.priceFrom = amount(value.minPrice());
+        card.coverImageUrl = value.coverImageUrl();
+        card.tags = eventTags(value, seed);
+        card.popularity = seed == null ? DEFAULT_POPULARITY : seed.popularity();
+        return card;
+    }
+
+    private TourCard tourCard(CatalogClient.TourItem value, SeedLoader.TourSeed seed) {
+        TourCard card = new TourCard();
+        card.id = value.id();
+        card.title = value.title();
+        card.slug = value.slug();
+        card.destination = value.destination();
+        card.departureCity = value.departureCity();
+        card.durationDays = value.durationDays();
+        card.durationNights = value.durationNights();
+        card.basePrice = amount(value.basePrice());
+        card.coverImageUrl = value.coverImageUrl();
+        card.tags = tourTags(value, seed);
+        card.popularity = seed == null ? DEFAULT_POPULARITY : seed.popularity();
+        card.departureDates = schedules(value).stream()
+                .map(CatalogClient.ScheduleItem::departureDate)
+                .filter(Objects::nonNull)
+                .map(LocalDate::toString)
+                .toList();
+        return card;
+    }
+
+    private static List<String> eventTags(CatalogClient.EventItem event, SeedLoader.EventSeed seed) {
+        if (seed != null && seed.tags() != null) {
+            return seed.tags();
         }
-        for (SeedLoader.TourSeed tour : seed.tours()) {
-            docs.add(new SourceDoc("TOUR", tour.id(), tour.title(), "/tours/" + tour.slug(),
-                    tourText(tour)));
+        String category = event.category() == null ? null : CATEGORY_TAGS.get(event.category());
+        return deriveTags(event.title() + " " + event.description(), category, event.city());
+    }
+
+    private static List<String> tourTags(CatalogClient.TourItem tour, SeedLoader.TourSeed seed) {
+        if (seed != null && seed.tags() != null) {
+            return seed.tags();
+        }
+        return deriveTags(tour.title() + " " + tour.description() + " " + join(tour.highlights()),
+                tour.destination());
+    }
+
+    private static List<String> deriveTags(String text, String... values) {
+        Set<String> tags = new LinkedHashSet<>();
+        for (String value : values) {
+            // A blank tag would match every interest.
+            if (value != null && !value.isBlank()) {
+                tags.add(value.toLowerCase(Locale.ROOT));
+            }
+        }
+        String folded = " " + TextNormalizer.fold(text) + " ";
+        KNOWN_INTERESTS.stream()
+                .filter(interest -> folded.contains(" " + TextNormalizer.fold(interest) + " "))
+                .forEach(tags::add);
+        return List.copyOf(tags);
+    }
+
+    private Mono<List<ChunkRow>> buildRows(SeedLoader.Loaded seed, CatalogClient.Content published) {
+        List<SourceDoc> docs = new ArrayList<>();
+        Map<String, SeedLoader.EventSeed> eventSeeds = seed.events().stream()
+                .collect(Collectors.toMap(SeedLoader.EventSeed::slug, Function.identity()));
+        Map<String, SeedLoader.TourSeed> tourSeeds = seed.tours().stream()
+                .collect(Collectors.toMap(SeedLoader.TourSeed::slug, Function.identity()));
+        for (CatalogClient.EventItem event : published.events()) {
+            docs.add(new SourceDoc("EVENT", event.id(), clip(event.title()), clip("/events/" + event.slug()),
+                    eventText(event, eventTags(event, eventSeeds.get(event.slug())))));
+        }
+        for (CatalogClient.TourItem tour : published.tours()) {
+            docs.add(new SourceDoc("TOUR", tour.id(), clip(tour.title()), clip("/tours/" + tour.slug()),
+                    tourText(tour, tourTags(tour, tourSeeds.get(tour.slug())))));
         }
         for (SeedLoader.PolicySeed policy : seed.policies()) {
-            docs.add(new SourceDoc("POLICY", policy.id(), policy.title(), null, policyText(policy)));
+            docs.add(new SourceDoc("POLICY", policy.id(), clip(policy.title()), null, policyText(policy)));
         }
 
         String provider = embedding.providerName();
@@ -175,35 +292,48 @@ public class IngestService {
         return fitted;
     }
 
-    private String eventText(SeedLoader.EventSeed event) {
+    private String eventText(CatalogClient.EventItem event, List<String> tags) {
+        String tickets = event.tickets() == null ? "" : event.tickets().stream()
+                .map(ticket -> ticket.name() + " " + money(ticket.price()) + " VND")
+                .collect(Collectors.joining(", "));
         return """
                 Sự kiện: %s
                 Danh mục: %s
                 Thời gian: %s
-                Địa điểm: %s, %s
+                Địa điểm: %s, %s, %s
                 Giá vé từ: %s VND
-                Mô tả: %s
+                Hạng vé: %s
+                Mô tả:
+                %s
                 Từ khóa: %s
-                """.formatted(event.title(), event.category(), event.startAt(), event.venue(), event.city(),
-                MONEY.format(event.priceFrom()), event.description(), join(event.tags()));
+                """.formatted(event.title(), text(event.category()), dateTime(event.startAt()),
+                text(event.venueName()), text(event.address()), text(event.city()), money(event.minPrice()),
+                tickets, text(event.description()), join(tags));
     }
 
-    private String tourText(SeedLoader.TourSeed tour) {
+    private String tourText(CatalogClient.TourItem tour, List<String> tags) {
+        String departures = schedules(tour).stream()
+                .filter(schedule -> schedule.departureDate() != null)
+                .map(schedule -> DATE.format(schedule.departureDate()) + " giá "
+                        + money(schedule.price()) + " VND")
+                .collect(Collectors.joining(", "));
         return """
                 Tour: %s
                 Điểm đến: %s
                 Khởi hành từ: %s
                 Thời lượng: %d ngày %d đêm
                 Giá cơ bản: %s VND
-                Mô tả: %s
+                Mô tả:
+                %s
                 Điểm nhấn: %s
                 Bao gồm: %s
                 Không bao gồm: %s
+                Lịch khởi hành: %s
                 Từ khóa: %s
-                """.formatted(tour.title(), tour.destination(), tour.departureCity(),
-                tour.durationDays(), tour.durationNights(), MONEY.format(tour.basePrice()),
-                tour.description(), join(tour.highlights()), join(tour.included()),
-                join(tour.excluded()), join(tour.tags()));
+                """.formatted(tour.title(), text(tour.destination()), text(tour.departureCity()),
+                tour.durationDays(), tour.durationNights(), money(tour.basePrice()),
+                text(tour.description()), join(tour.highlights()), join(tour.included()),
+                join(tour.excluded()), departures, join(tags));
     }
 
     private String policyText(SeedLoader.PolicySeed policy) {
@@ -212,6 +342,33 @@ public class IngestService {
                 %s
                 Từ khóa: %s
                 """.formatted(policy.title(), policy.content(), join(policy.tags()));
+    }
+
+    private static List<CatalogClient.ScheduleItem> schedules(CatalogClient.TourItem tour) {
+        return tour.schedules() == null ? List.of() : tour.schedules();
+    }
+
+    private static String money(BigDecimal value) {
+        return MONEY.format(value == null ? BigDecimal.ZERO : value);
+    }
+
+    private static long amount(BigDecimal value) {
+        return value == null ? 0 : value.longValue();
+    }
+
+    private static String dateTime(Instant value) {
+        return value == null ? "" : DATE_TIME.format(value.atZone(ZONE));
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String clip(String value) {
+        if (value == null || value.length() <= MAX_COLUMN_LENGTH) {
+            return value;
+        }
+        return value.substring(0, MAX_COLUMN_LENGTH);
     }
 
     private static String join(List<String> values) {
@@ -224,6 +381,14 @@ public class IngestService {
             return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception ex) {
             return Integer.toHexString(value.hashCode());
+        }
+    }
+
+    public record Summary(int chunks, int events, int tours) {
+
+        /** False while the catalog may still be seeding its demo content. */
+        public boolean complete() {
+            return events > 0 && tours > 0;
         }
     }
 

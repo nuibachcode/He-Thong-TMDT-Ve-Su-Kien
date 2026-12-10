@@ -2,6 +2,7 @@ package vn.edu.tmdt.order.repository;
 
 import java.time.Instant;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -27,4 +28,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByStatusAndExpiresAtLessThanEqualOrderById(BookingStatus status, Instant now);
 
     List<Booking> findByStatus(BookingStatus status);
+
+    boolean existsByUserIdAndBookingTypeAndStatusAndItemsRefIdIn(Long userId, String bookingType,
+                                                                 BookingStatus status, Collection<Long> refIds);
 }

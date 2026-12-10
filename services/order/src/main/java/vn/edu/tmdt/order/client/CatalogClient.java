@@ -1,6 +1,7 @@
 package vn.edu.tmdt.order.client;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -10,6 +11,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import vn.edu.tmdt.order.common.AppException;
 
 @Service
 public class CatalogClient {
@@ -24,7 +26,8 @@ public class CatalogClient {
     }
 
     public record ItemMeta(String refType, Long refId, String name, BigDecimal price, Integer maxPerOrder,
-                           Long organizerId, Long contentId, String contentTitle, String status) {
+                           Long organizerId, Long contentId, String contentTitle, String status,
+                           Instant startsAt) {
     }
 
     public List<ItemMeta> items(String refType, List<Long> ids) {
@@ -37,7 +40,8 @@ public class CatalogClient {
             return rows == null ? List.of() : rows;
         } catch (RestClientException ex) {
             log.warn("Khong lay duoc metadata {}: {}", refType, ex.getMessage());
-            return List.of();
+            // An empty list means the content does not exist, so an outage must not look like that.
+            throw AppException.conflict("Chưa kiểm tra được thông tin sự kiện/tour, vui lòng thử lại");
         }
     }
 

@@ -3,7 +3,6 @@ package vn.edu.tmdt.catalog.config;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import org.slf4j.Logger;
@@ -38,12 +37,14 @@ public class DataSeeder {
             if (events.count() > 0) {
                 return;
             }
+            // Dates are relative to the first seeding so demo content is still bookable.
+            LocalDate today = LocalDate.now(ZONE);
             Venue haNoi = venue(venues, sequence, "Nhà hát lớn Hà Nội", "1 Tràng Tiền, Hoàn Kiếm", "Hà Nội", 600);
             Venue hcm = venue(venues, sequence, "Nhà hát Bến Thành", "6 Mạc Đĩnh Chi, Quận 1", "TP. Hồ Chí Minh", 500);
             Venue outdoor = venue(venues, sequence, "Công viên Ánh Sáng", "Khu đô thị Phú Mỹ Hưng, Quận 7", "TP. Hồ Chí Minh", 1500);
 
             Event concert = event(events, sequence, "Đêm nhạc Trịnh Công Sơn — Tình yêu và biển",
-                    "music", haNoi, at(2026, 12, 20, 20, 0), at(2026, 12, 20, 22, 0),
+                    "music", haNoi, daysAhead(30, 20, 0), daysAhead(30, 22, 0),
                     "Đêm nhạc tưởng nhớ Trịnh Công Sơn với dàn nhạc giao hưởng, hai phần Tình yêu và Biển. "
                             + "Thời lượng 120 phút, phù hợp khán giả từ 12 tuổi.",
                     "https://picsum.photos/seed/trinh/1200/700");
@@ -51,20 +52,20 @@ public class DataSeeder {
             ticket(concert, sequence, "Standard", 700000, 200, 6);
 
             Event comedy = event(events, sequence, "Hài kịch: Chuyện Nhà Bên",
-                    "theater", hcm, at(2026, 12, 5, 19, 30), at(2026, 12, 5, 21, 15),
+                    "theater", hcm, daysAhead(14, 19, 30), daysAhead(14, 21, 15),
                     "Vở hài kịch tình huống về khu chung cư cũ, dài 105 phút, phù hợp khán giả từ 10 tuổi.",
                     "https://picsum.photos/seed/comedy/1200/700");
             ticket(comedy, sequence, "Standard", 350000, 300, 6);
             ticket(comedy, sequence, "Couple", 600000, 80, 2);
 
             Event workshop = event(events, sequence, "Workshop: Nhiếp ảnh đường phố cùng máy ảnh điện thoại",
-                    "workshop", hcm, at(2026, 12, 12, 9, 0), at(2026, 12, 12, 12, 0),
+                    "workshop", hcm, daysAhead(10, 9, 0), daysAhead(10, 12, 0),
                     "Workshop 3 giờ về bố cục, ánh sáng và đạo đức khi chụp ảnh đường phố. Giới hạn 30 học viên.",
                     "https://picsum.photos/seed/photo/1200/700");
             ticket(workshop, sequence, "Học viên", 450000, 30, 2);
 
             Event run = event(events, sequence, "Giải chạy đêm Sài Gòn 2026 — 5km và 10km",
-                    "sport", outdoor, at(2027, 1, 10, 18, 0), at(2027, 1, 10, 22, 0),
+                    "sport", outdoor, daysAhead(60, 18, 0), daysAhead(60, 22, 0),
                     "Giải chạy đêm ven sông với cự ly 5km và 10km, có nước uống, y tế và huy chương.",
                     "https://picsum.photos/seed/run/1200/700");
             ticket(run, sequence, "5km", 250000, 500, 4);
@@ -80,40 +81,41 @@ public class DataSeeder {
                     "Tour 3 ngày 2 đêm: Đồi chè Cầu Đất, hồ Tuyền Lâm, chùa Linh Phước, chợ đêm Đà Lạt. "
                             + "Khách sạn 3 sao, xe giường nằm khứ hồi, có ăn sáng.",
                     "https://picsum.photos/seed/dalat3/1200/700");
-            schedule(dalat3, sequence, LocalDate.of(2026, 12, 5), 2890000, 24);
-            schedule(dalat3, sequence, LocalDate.of(2026, 12, 19), 2990000, 20);
+            schedule(dalat3, sequence, today.plusDays(11), 2890000, 24);
+            schedule(dalat3, sequence, today.plusDays(25), 2990000, 20);
 
             Tour dalat4 = tour(tours, sequence, "Tour Đà Lạt 4N3Đ — Thác Datanla và làng Cù Lần",
                     "Đà Lạt", "TP. Hồ Chí Minh", 4, 3, 3990000,
                     "Tour 4 ngày 3 đêm có thêm thác Datanla, làng Cù Lần, chèo thuyền hồ Tuyền Lâm. "
                             + "Lịch trình nhẹ nhàng, phù hợp gia đình.",
                     "https://picsum.photos/seed/dalat4/1200/700");
-            schedule(dalat4, sequence, LocalDate.of(2026, 12, 12), 3990000, 18);
-            schedule(dalat4, sequence, LocalDate.of(2027, 1, 9), 4190000, 22);
+            schedule(dalat4, sequence, today.plusDays(18), 3990000, 18);
+            schedule(dalat4, sequence, today.plusDays(46), 4190000, 22);
 
             Tour phuQuoc = tour(tours, sequence, "Tour Phú Quốc 4N3Đ — Lặn ngắm san hô",
                     "Phú Quốc", "TP. Hồ Chí Minh", 4, 3, 5490000,
                     "Tour 4 ngày 3 đêm: lặn san hô Hòn Thơm, cáp treo vượt biển, làng chài Hàm Ninh. "
                             + "Không bao gồm vé máy bay; resort 3 sao sát biển.",
                     "https://picsum.photos/seed/phuquoc/1200/700");
-            schedule(phuQuoc, sequence, LocalDate.of(2026, 12, 18), 5490000, 16);
-            schedule(phuQuoc, sequence, LocalDate.of(2027, 1, 15), 5790000, 20);
+            phuQuoc.excluded = List.of("Vé máy bay", "Chi phí cá nhân", "Đồ uống ngoài chương trình");
+            schedule(phuQuoc, sequence, today.plusDays(24), 5490000, 16);
+            schedule(phuQuoc, sequence, today.plusDays(50), 5790000, 20);
 
             Tour haGiang = tour(tours, sequence, "Tour Hà Giang 3N2Đ — Cung đường đá và hoa tam giác mạch",
                     "Hà Giang", "Hà Nội", 3, 2, 2490000,
                     "Tour 3 ngày 2 đêm qua Đồng Văn, Mèo Vạc, đèo Mã Pí Lèng và sông Nho Quế. "
                             + "Nhiều đường đèo, không phù hợp trẻ dưới 5 tuổi.",
                     "https://picsum.photos/seed/hagiang/1200/700");
-            schedule(haGiang, sequence, LocalDate.of(2026, 12, 3), 2490000, 14);
-            schedule(haGiang, sequence, LocalDate.of(2027, 1, 8), 2590000, 14);
+            schedule(haGiang, sequence, today.plusDays(9), 2490000, 14);
+            schedule(haGiang, sequence, today.plusDays(45), 2590000, 14);
 
             Tour hoiAn = tour(tours, sequence, "Tour Hội An 2N1Đ — Phố cổ và rừng dừa Bảy Mẫu",
                     "Hội An", "Đà Nẵng", 2, 1, 1690000,
                     "Tour 2 ngày 1 đêm: phố cổ, thả đèn hoa đăng, rừng dừa Bảy Mẫu. "
                             + "Khởi hành từ Đà Nẵng, không gồm vé máy bay.",
                     "https://picsum.photos/seed/hoian/1200/700");
-            schedule(hoiAn, sequence, LocalDate.of(2026, 12, 6), 1690000, 20);
-            schedule(hoiAn, sequence, LocalDate.of(2026, 12, 27), 1790000, 20);
+            schedule(hoiAn, sequence, today.plusDays(12), 1690000, 20);
+            schedule(hoiAn, sequence, today.plusDays(33), 1790000, 20);
 
             dalat3.slug = "tour-da-lat-3n2d";
             dalat4.slug = "tour-da-lat-4n3d";
@@ -217,7 +219,7 @@ public class DataSeeder {
                 .toList()));
     }
 
-    private static Instant at(int year, int month, int day, int hour, int minute) {
-        return LocalDateTime.of(year, month, day, hour, minute).atZone(ZONE).toInstant();
+    private static Instant daysAhead(int days, int hour, int minute) {
+        return LocalDate.now(ZONE).plusDays(days).atTime(hour, minute).atZone(ZONE).toInstant();
     }
 }

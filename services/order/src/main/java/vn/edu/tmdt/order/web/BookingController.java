@@ -39,7 +39,7 @@ public class BookingController {
     public ApiResponse<BookingService.Summary> create(@Valid @RequestBody CreateRequest request,
                                                       @RequestHeader(value = "X-User-Id", required = false) Long userId,
                                                       @RequestHeader(value = "X-User-Email", required = false) String email) {
-        return ApiResponse.ok("Da giu cho thanh cong", bookings.create(userId, email, request.bookingType(),
+        return ApiResponse.ok("Đã giữ chỗ thành công", bookings.create(userId, email, request.bookingType(),
                 request.items(), request.voucherCode(), request.contactName(), request.contactEmail(),
                 request.contactPhone(), request.note()));
     }
@@ -61,7 +61,7 @@ public class BookingController {
     public ApiResponse<BookingService.Summary> cancel(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable String code) {
-        return ApiResponse.ok("Da huy don", bookings.cancel(userId, code));
+        return ApiResponse.ok("Đã huỷ đơn", bookings.cancel(userId, code));
     }
 
     @GetMapping("/{code}/tickets")

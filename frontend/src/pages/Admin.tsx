@@ -38,6 +38,14 @@ export default function Admin() {
   const users = useQuery({ queryKey: ['admin-users'], queryFn: adminUsers })
   const vouchers = useQuery({ queryKey: ['admin-vouchers'], queryFn: adminVouchers })
   const venues = useQuery({ queryKey: ['admin-venues'], queryFn: adminVenues })
+  const failedLoads = [
+    { label: 'thống kê', query: stats },
+    { label: 'chỉ số AI', query: metrics },
+    { label: 'nội dung chờ duyệt', query: pending },
+    { label: 'người dùng', query: users },
+    { label: 'voucher', query: vouchers },
+    { label: 'địa điểm', query: venues },
+  ].filter(({ query }) => query.isError)
 
   const reindex = useMutation({
     mutationFn: adminReindexAi,
@@ -115,32 +123,37 @@ export default function Admin() {
       </div>
       {notice && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       {error && <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {failedLoads.length > 0 && (
+        <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          Không tải được {failedLoads.map(({ label }) => label).join(', ')}: {getErrorMessage(failedLoads[0].query.error)}
+        </p>
+      )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          { label: 'Người dùng', value: stats.data?.users ?? 0 },
-          { label: 'Sự kiện', value: stats.data?.events ?? 0 },
-          { label: 'Tour', value: stats.data?.tours ?? 0 },
-          { label: 'Đơn hàng', value: stats.data?.bookings ?? 0 },
-          { label: 'Doanh thu', value: formatCurrency(stats.data?.revenue ?? 0) },
+          { label: 'Người dùng', value: stats.data?.users },
+          { label: 'Sự kiện', value: stats.data?.events },
+          { label: 'Tour', value: stats.data?.tours },
+          { label: 'Đơn hàng', value: stats.data?.bookings },
+          { label: 'Doanh thu', value: stats.data && formatCurrency(stats.data.revenue) },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-xs text-slate-500">{card.label}</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">{card.value}</p>
+            <p className="mt-1 text-lg font-bold text-slate-900">{card.value ?? '—'}</p>
           </div>
         ))}
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Câu hỏi AI', value: metrics.data?.questions ?? 0 },
-          { label: 'Thời gian TB', value: `${metrics.data?.avgLatencyMs ?? 0} ms` },
-          { label: 'Tỷ lệ dự phòng', value: metrics.data?.answers ? `${Math.round(((metrics.data.fallback) / metrics.data.answers) * 100)}%` : '0%' },
-          { label: 'Đánh giá TB', value: metrics.data?.feedbackAvg ?? 0 },
+          { label: 'Câu hỏi AI', value: metrics.data?.questions },
+          { label: 'Thời gian TB', value: metrics.data && `${metrics.data.avgLatencyMs ?? 0} ms` },
+          { label: 'Tỷ lệ dự phòng', value: metrics.data && (metrics.data.answers ? `${Math.round(((metrics.data.fallback) / metrics.data.answers) * 100)}%` : '0%') },
+          { label: 'Đánh giá TB', value: metrics.data && (metrics.data.feedbackAvg ?? 0) },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-brand-100 bg-brand-50 p-4">
             <p className="text-xs text-brand-700">{card.label}</p>
-            <p className="mt-1 text-lg font-bold text-brand-900">{card.value}</p>
+            <p className="mt-1 text-lg font-bold text-brand-900">{card.value ?? '—'}</p>
           </div>
         ))}
       </div>

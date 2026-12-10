@@ -3,7 +3,10 @@ package vn.edu.tmdt.payment.client;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -13,6 +16,8 @@ import vn.edu.tmdt.payment.common.AppException;
 
 @Service
 public class OrderClient {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderClient.class);
 
     public record InternalBooking(String code, Long userId, String status, BigDecimal totalAmount,
                                   Instant expiresAt, Instant confirmedAt) {
@@ -32,13 +37,14 @@ public class OrderClient {
             InternalBooking booking = http.get().uri("/internal/bookings/{code}", code)
                     .retrieve().body(InternalBooking.class);
             if (booking == null) {
-                throw AppException.notFound("Khong tim thay don hang");
+                throw AppException.notFound("Không tìm thấy đơn hàng");
             }
             return booking;
         } catch (RestClientResponseException ex) {
-            throw AppException.notFound(readMessage(ex.getResponseBodyAsString(), "Khong tim thay don hang"));
+            throw AppException.notFound(readMessage(ex, "Không tìm thấy đơn hàng"));
         } catch (RestClientException ex) {
-            throw AppException.conflict("Khong ket noi duoc order-service: " + ex.getMessage());
+            log.warn("Khong lay duoc don {}: {}", code, ex.getMessage());
+            throw AppException.conflict("Không kết nối được hệ thống đơn hàng, vui lòng thử lại");
         }
     }
 
@@ -52,23 +58,25 @@ public class OrderClient {
                             .build(code))
                     .retrieve().body(InternalBooking.class);
             if (booking == null) {
-                throw AppException.conflict("Xac nhan don hang that bai");
+                throw AppException.conflict("Xác nhận đơn hàng thất bại");
             }
             return booking;
         } catch (RestClientResponseException ex) {
-            throw AppException.conflict(readMessage(ex.getResponseBodyAsString(),
-                    "Khong xac nhan duoc don hang"));
+            throw AppException.conflict(readMessage(ex,
+                    "Không xác nhận được đơn hàng"));
         } catch (RestClientException ex) {
-            throw AppException.conflict("Khong ket noi duoc order-service: " + ex.getMessage());
+            log.warn("Khong xac nhan duoc don {}: {}", code, ex.getMessage());
+            throw AppException.conflict("Không kết nối được hệ thống đơn hàng, vui lòng thử lại");
         }
     }
 
-    private String readMessage(String body, String fallback) {
+    private String readMessage(RestClientResponseException ex, String fallback) {
         try {
-            JsonNode node = mapper.readTree(body);
+            // JSON without an explicit charset would otherwise be decoded as ISO-8859-1.
+            JsonNode node = mapper.readTree(ex.getResponseBodyAsString(StandardCharsets.UTF_8));
             String message = node.path("message").asText("");
             return message.isBlank() ? fallback : message;
-        } catch (Exception ex) {
+        } catch (Exception parseError) {
             return fallback;
         }
     }

@@ -20,4 +20,6 @@ public class TourCard {
     public String coverImageUrl;
     public List<String> tags = new ArrayList<>();
     public int popularity;
+    /** ISO dates (yyyy-MM-dd), kept as text so MongoDB never shifts them across time zones. */
+    public List<String> departureDates = new ArrayList<>();
 }

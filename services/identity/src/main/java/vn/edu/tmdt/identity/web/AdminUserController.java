@@ -42,9 +42,9 @@ public class AdminUserController {
 
     @PatchMapping("/users/{id}/status")
     public ApiResponse<String> setStatus(@PathVariable Long id, @RequestBody StatusRequest request) {
-        User user = users.findById(id).orElseThrow(() -> AppException.notFound("Khong tim thay nguoi dung"));
+        User user = users.findById(id).orElseThrow(() -> AppException.notFound("Không tìm thấy người dùng"));
         user.setEnabled(request.enabled());
         users.save(user);
-        return ApiResponse.ok(request.enabled() ? "Da mo khoa tai khoan" : "Da khoa tai khoan", "OK");
+        return ApiResponse.ok(request.enabled() ? "Đã mở khoá tài khoản" : "Đã khoá tài khoản", "OK");
     }
 }

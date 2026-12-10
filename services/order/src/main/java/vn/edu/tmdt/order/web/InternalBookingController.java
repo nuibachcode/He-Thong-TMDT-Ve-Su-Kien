@@ -1,5 +1,7 @@
 package vn.edu.tmdt.order.web;
 
+import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +18,12 @@ public class InternalBookingController {
 
     public InternalBookingController(BookingService bookings) {
         this.bookings = bookings;
+    }
+
+    @GetMapping("/purchased")
+    public Map<String, Boolean> purchased(@RequestParam Long userId, @RequestParam String bookingType,
+                                          @RequestParam List<Long> refIds) {
+        return Map.of("purchased", bookings.hasPurchased(userId, bookingType, refIds));
     }
 
     @GetMapping("/{code}")

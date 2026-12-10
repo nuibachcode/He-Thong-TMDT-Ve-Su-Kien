@@ -18,6 +18,7 @@ spring:
 app:
   services:
     inventory-url: ${INVENTORY_URL:http://localhost:8084}
+    order-url: ${ORDER_URL:http://localhost:8085}
 
 management:
   endpoints:

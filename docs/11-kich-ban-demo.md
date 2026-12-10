@@ -3,6 +3,11 @@
 > Thời lượng gợi ý: 10–12 phút. Chuẩn bị trước: `docker compose up -d --build`,
 > mở sẵn 3 tab: ứng dụng, RabbitMQ, terminal.
 
+**Lưu ý dữ liệu mẫu:** volume tạo từ bản cũ vẫn giữ ngày cố định, một số sự kiện/lịch đã qua. Riêng
+“Đêm nhạc Trịnh Công Sơn” (dùng ở mục 2) trên volume cũ diễn ra ngày 20/12/2026, sau đó không đặt được.
+Database mới tính ngày tương đối từ lúc seed. `docker compose down -v` tạo lại dữ liệu mẫu nhưng
+**xoá toàn bộ dữ liệu**.
+
 ## 0. Mở đầu (1 phút)
 
 - React gọi API Gateway. Gateway định tuyến sang Identity, Catalog, Inventory, Order, Payment và AI.
@@ -51,7 +56,7 @@ Chỉ vào citation dạng nút → mở trang sự kiện/tour tương ứng.
 
 ## 5. Organizer + Admin (2 phút)
 
-- Organizer: tạo sự kiện/tour → trạng thái PENDING; xem doanh thu; dùng “AI viết mô tả”.
+- Organizer: tạo sự kiện/tour → trạng thái PENDING; xem doanh thu; dùng “AI viết mô tả” (chỉ có ở form tạo tour).
 - Admin: duyệt nội dung, xem metrics AI (số câu hỏi, tỷ lệ dự phòng, feedback).
 
 ## 6. Kết (1 phút)

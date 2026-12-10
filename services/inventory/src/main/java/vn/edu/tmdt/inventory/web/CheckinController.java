@@ -18,12 +18,15 @@ public class CheckinController {
         this.inventory = inventory;
     }
 
-    public record CheckinRequest(String bookingCode, Long ticketId) {
+    public record CheckinRequest(String bookingCode, Long ticketId, String qrPayload) {
     }
 
     @PostMapping("/checkin")
     public ApiResponse<String> checkin(@RequestBody CheckinRequest request,
                                        @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        if (request.qrPayload() != null && !request.qrPayload().isBlank()) {
+            return ApiResponse.ok(inventory.checkinByQr(request.qrPayload(), request.bookingCode(), userId));
+        }
         return ApiResponse.ok(inventory.checkin(request.bookingCode(), request.ticketId(), userId));
     }
 }

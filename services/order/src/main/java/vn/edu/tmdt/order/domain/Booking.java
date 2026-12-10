@@ -76,13 +76,13 @@ public class Booking {
                    Long voucherId, String contactName, String contactEmail, String contactPhone,
                    String note, Instant createdAt, Instant expiresAt) {
         if (!"EVENT".equals(bookingType) && !"TOUR".equals(bookingType)) {
-            throw new IllegalArgumentException("Loai don khong hop le");
+            throw new IllegalArgumentException("Loại đơn không hợp lệ");
         }
         if (items.isEmpty()) {
-            throw new IllegalArgumentException("Don hang phai co it nhat 1 ve");
+            throw new IllegalArgumentException("Đơn hàng phải có ít nhất 1 vé");
         }
         if (!expiresAt.isAfter(createdAt)) {
-            throw new IllegalArgumentException("Han giu cho phai sau thoi diem tao don");
+            throw new IllegalArgumentException("Hạn giữ chỗ phải sau thời điểm tạo đơn");
         }
         this.code = code;
         this.userId = userId;
@@ -109,10 +109,10 @@ public class Booking {
             return false;
         }
         if (status != BookingStatus.PENDING) {
-            throw new IllegalStateException("Don hang khong o trang thai cho thanh toan");
+            throw new IllegalStateException("Đơn hàng không ở trạng thái chờ thanh toán");
         }
         if (hasExpired(now)) {
-            throw new IllegalStateException("Don hang da het thoi gian giu cho");
+            throw new IllegalStateException("Đơn hàng đã hết thời gian giữ chỗ");
         }
         status = BookingStatus.CONFIRMED;
         confirmedAt = now;

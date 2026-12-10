@@ -25,7 +25,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex, ServerWebExchange exchange) {
         log.error("Loi khong luong truoc tai {}", exchange.getRequest().getURI().getPath(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
-                "He thong AI dang gap su co, vui long thu lai", exchange);
+                "Hệ thống AI đang gặp sự cố, vui lòng thử lại", exchange);
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, String code, String message,
