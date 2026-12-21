@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getBooking, getErrorMessage, payBooking } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
+import { bookingStatusLabel, paymentMethodLabel } from '../lib/labels'
 
 export default function Pay() {
   const { code = '' } = useParams()
@@ -21,13 +22,14 @@ export default function Pay() {
 
   const data = booking.data
   const paid = data.status === 'CONFIRMED'
+  const closed = data.status === 'EXPIRED' || data.status === 'CANCELLED'
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-bold text-slate-900">Thanh toán đơn {data.code}</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Trạng thái: <strong>{data.status}</strong>
-        {data.expiresAt ? ` · giữ chỗ đến ${formatDateTime(data.expiresAt)}` : ''}
+        Trạng thái: <strong>{bookingStatusLabel(data.status)}</strong>
+        {data.status === 'PENDING' && data.expiresAt ? ` · giữ chỗ đến ${formatDateTime(data.expiresAt)}` : ''}
       </p>
 
       <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
@@ -70,12 +72,21 @@ export default function Pay() {
               Xem vé của tôi
             </Link>
           </div>
+        ) : closed ? (
+          <div className="mt-6 rounded-xl bg-slate-100 p-4 text-sm text-slate-700">
+            {data.status === 'EXPIRED'
+              ? 'Đơn đã hết thời gian giữ chỗ nên không thể thanh toán. Bạn vui lòng đặt lại.'
+              : 'Đơn đã được hủy.'}{' '}
+            <Link to="/" className="font-semibold text-brand-700 underline">
+              Về trang chủ
+            </Link>
+          </div>
         ) : (
           <div className="mt-6 space-y-4">
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                { id: 'MOCK' as const, label: 'Ví nội bộ (Sandbox)', desc: 'Xác nhận tức thì' },
-                { id: 'VNPAY_SANDBOX' as const, label: 'VNPay Sandbox', desc: 'Ký HMAC-SHA512 mô phỏng' },
+                { id: 'MOCK' as const, label: paymentMethodLabel('MOCK'), desc: 'Xác nhận tức thì, nhận vé ngay' },
+                { id: 'VNPAY_SANDBOX' as const, label: paymentMethodLabel('VNPAY_SANDBOX'), desc: 'Cổng thanh toán VNPay' },
               ].map((opt) => (
                 <label
                   key={opt.id}
@@ -100,13 +111,15 @@ export default function Pay() {
               disabled={pay.isPending}
               className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
-              {pay.isPending ? 'Đang xử lý...' : `Thanh toán (${method === 'VNPAY_SANDBOX' ? 'VNPay Sandbox' : 'Sandbox'})`}
+              {pay.isPending ? 'Đang xử lý...' : `Thanh toán ${formatCurrency(data.totalAmount)} qua ${paymentMethodLabel(method)}`}
             </button>
           </div>
         )}
-        <p className="mt-2 text-center text-xs text-slate-500">
-          Đây là cổng thanh toán mô phỏng phục vụ đồ án, không phát sinh giao dịch thật.
-        </p>
+        {!paid && !closed && (
+          <p className="mt-3 text-center text-xs text-slate-500">
+            Bằng việc thanh toán, bạn đồng ý với chính sách hủy đơn của TicketGo.
+          </p>
+        )}
       </div>
     </div>
   )

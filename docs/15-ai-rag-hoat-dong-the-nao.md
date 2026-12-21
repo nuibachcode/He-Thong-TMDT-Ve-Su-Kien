@@ -101,11 +101,11 @@ Tin nhắn `order.confirmed` có thể bị giao lại nhiều lần; AI đánh 
 | --- | --- |
 | `AI_PROVIDER` | `gemini` để dùng Gemini; `mock` để chạy không cần Internet (tìm theo từ khoá + trả lời trích xuất) |
 | `GEMINI_API_KEY` | Key lấy ở Google AI Studio. Chỉ đặt trong `.env`, **không** commit, **không** đóng gói khi nộp |
-| `GEMINI_CHAT_MODEL` | Model chính, mặc định `gemini-3.5-flash` |
-| `GEMINI_CHAT_FALLBACK_MODELS` | Model dự phòng, thử lần lượt, mặc định `gemini-3.5-flash-lite,gemini-flash-lite-latest` |
+| `GEMINI_CHAT_MODEL` | Model chính, mặc định `gemini-3.5-flash-lite` (nhanh, ít bị quá tải hơn `gemini-3.5-flash`) |
+| `GEMINI_CHAT_FALLBACK_MODELS` | Model dự phòng, thử lần lượt, mặc định `gemini-flash-lite-latest,gemini-3.5-flash` |
 | `GEMINI_ATTEMPT_TIMEOUT_SECONDS` | Thời gian chờ tối đa mỗi model, mặc định 15 giây |
 
-Model nào vừa lỗi (quá tải, hết quota, quá chậm) sẽ bị bỏ qua 60 giây để các câu hỏi sau không phải chờ lại.
+Model nào vừa lỗi (quá tải, hết quota, quá chậm) bị xếp xuống thử sau cùng trong 60 giây, để các câu hỏi sau không phải chờ lại model đó trước; nếu các model khác cũng lỗi thì nó vẫn được thử.
 
 ## 7. Câu hỏi thầy có thể hỏi
 

@@ -36,7 +36,7 @@ export default function Register() {
   return (
     <div className="mx-auto max-w-md px-4 py-12">
       <h1 className="text-2xl font-bold text-slate-900">Tạo tài khoản</h1>
-      <p className="mt-2 text-sm text-slate-600">Mất chưa đến 1 phút. Bạn có thể đổi vai trò sau khi đăng nhập demo.</p>
+      <p className="mt-2 text-sm text-slate-600">Mất chưa đến 1 phút. Muốn đăng bán sự kiện hay tour? Bạn có thể nâng cấp thành nhà tổ chức trong trang Tài khoản.</p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         {error && (
@@ -60,6 +60,7 @@ export default function Register() {
             type="email"
             required
             value={form.email}
+            maxLength={160}
             onChange={update('email')}
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           />

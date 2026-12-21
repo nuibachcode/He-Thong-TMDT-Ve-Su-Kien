@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,11 +23,11 @@ public class BookingController {
 
     public record CreateRequest(@NotBlank String bookingType,
                                 @NotEmpty @Valid List<BookingService.ItemInput> items,
-                                String voucherCode,
-                                String contactName,
-                                @Email String contactEmail,
-                                String contactPhone,
-                                String note) {
+                                @Size(max = 40) String voucherCode,
+                                @Size(max = 120) String contactName,
+                                @Email @Size(max = 160) String contactEmail,
+                                @Size(max = 20) String contactPhone,
+                                @Size(max = 1000) String note) {
     }
 
     private final BookingService bookings;

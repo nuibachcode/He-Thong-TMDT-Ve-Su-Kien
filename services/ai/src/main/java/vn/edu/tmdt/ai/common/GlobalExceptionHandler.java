@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 
 @RestControllerAdvice
@@ -19,6 +20,25 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApi(ApiException ex, ServerWebExchange exchange) {
         return build(ex.getStatus(), ex.getCode(), ex.getMessage(), exchange);
+    }
+
+    /**
+     * Bad JSON, wrong content type, wrong method or unknown path: WebFlux raises these as
+     * ResponseStatusException with a 4xx status, which must not be reported as a server error.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleStatus(ResponseStatusException ex, ServerWebExchange exchange) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null || status.is5xxServerError()) {
+            return handleUnexpected(ex, exchange);
+        }
+        String message = switch (status) {
+            case NOT_FOUND -> "Không tìm thấy đường dẫn";
+            case METHOD_NOT_ALLOWED -> "Thao tác này không được hỗ trợ";
+            case UNSUPPORTED_MEDIA_TYPE -> "Định dạng dữ liệu không được hỗ trợ";
+            default -> "Dữ liệu gửi lên không hợp lệ";
+        };
+        return build(status, status.name(), message, exchange);
     }
 
     @ExceptionHandler(Exception.class)

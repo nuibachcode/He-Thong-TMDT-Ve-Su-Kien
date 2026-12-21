@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getErrorMessage, listEvents } from '../lib/api'
+import { categoryLabel } from '../lib/labels'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
 const categories = [
@@ -13,9 +14,10 @@ const categories = [
 ]
 
 export default function Events() {
-  const [q, setQ] = useState('')
-  const [category, setCategory] = useState('')
-  const [search, setSearch] = useState('')
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(() => params.get('q') ?? '')
+  const [category, setCategory] = useState(() => params.get('category') ?? '')
+  const [search, setSearch] = useState(() => params.get('q') ?? '')
 
   const events = useQuery({
     queryKey: ['events', search, category],
@@ -73,7 +75,7 @@ export default function Events() {
               loading="lazy"
             />
             <div className="p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-brand-600">{event.category}</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-brand-600">{categoryLabel(event.category)}</p>
               <h2 className="mt-1 line-clamp-2 font-semibold text-slate-900 group-hover:text-brand-700">
                 {event.title}
               </h2>

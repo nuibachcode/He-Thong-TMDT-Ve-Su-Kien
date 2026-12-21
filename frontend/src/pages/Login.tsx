@@ -31,7 +31,7 @@ export default function Login() {
   return (
     <div className="mx-auto max-w-md px-4 py-12">
       <h1 className="text-2xl font-bold text-slate-900">Đăng nhập</h1>
-      <p className="mt-2 text-sm text-slate-600">Dùng tài khoản demo hoặc tài khoản bạn đã đăng ký.</p>
+      <p className="mt-2 text-sm text-slate-600">Chào mừng bạn quay lại TicketGo.</p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         {error && (
@@ -44,8 +44,10 @@ export default function Login() {
             type="email"
             required
             value={email}
+            maxLength={160}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="customer@demo.vn"
+            placeholder="ban@email.com"
+            autoComplete="email"
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           />
         </label>
@@ -59,6 +61,7 @@ export default function Login() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
+            autoComplete="current-password"
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           />
         </label>
@@ -79,12 +82,6 @@ export default function Login() {
         </p>
       </form>
 
-      <div className="mt-4 rounded-xl bg-slate-100 p-4 text-xs text-slate-600">
-        <p className="font-semibold text-slate-700">Tài khoản demo</p>
-        <p className="mt-1 font-mono">customer@demo.vn / User@12345</p>
-        <p className="font-mono">organizer@demo.vn / Org@12345</p>
-        <p className="font-mono">admin@demo.vn / Admin@123</p>
-      </div>
     </div>
   )
 }

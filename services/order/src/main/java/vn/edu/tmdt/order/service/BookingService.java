@@ -53,7 +53,7 @@ public class BookingService {
     }
 
     public record Summary(String code, String bookingType, String status, BigDecimal totalAmount,
-                          Instant createdAt, Instant expiresAt, int itemCount) {
+                          Instant createdAt, Instant expiresAt, int itemCount, String itemsSummary) {
     }
 
     public record Detail(String code, String bookingType, String status, BigDecimal subtotal,
@@ -385,7 +385,9 @@ public class BookingService {
     private Summary summary(Booking booking) {
         return new Summary(booking.getCode(), booking.getBookingType(), booking.getStatus().name(),
                 booking.getPrice().totalAmount(), booking.getCreatedAt(), booking.getExpiresAt(),
-                booking.getItems().size());
+                booking.getItems().size(), booking.getItems().stream()
+                        .map(item -> item.getItemName() + " × " + item.getQuantity())
+                        .collect(java.util.stream.Collectors.joining(", ")));
     }
 
     private InternalBooking internalView(Booking booking) {

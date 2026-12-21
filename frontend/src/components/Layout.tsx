@@ -1,6 +1,9 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../features/auth/auth-context'
+import { roleLabel } from '../lib/labels'
+
+const YEAR = new Date().getFullYear()
 
 export default function Layout() {
   const { user, logout, revalidate } = useAuth()
@@ -41,7 +44,7 @@ export default function Layout() {
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
           <Link to="/" className="flex items-center gap-2 text-lg font-bold text-slate-900">
             <span className="grid size-9 place-items-center rounded-xl bg-brand-600 text-white">T</span>
-            Ticket<span className="text-brand-600">Go</span>
+            <span>Ticket<span className="text-brand-600">Go</span></span>
           </Link>
 
           <nav className="hidden gap-1 lg:flex">
@@ -66,9 +69,11 @@ export default function Layout() {
               <>
                 <Link to="/profile" className="text-sm text-slate-600 hover:text-brand-700">
                   <strong className="text-slate-900">{user.fullName}</strong>
-                  <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                    {user.role}
-                  </span>
+                  {user.role !== 'CUSTOMER' && (
+                    <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {roleLabel(user.role)}
+                    </span>
+                  )}
                 </Link>
                 <button
                   onClick={handleLogout}
@@ -140,9 +145,35 @@ export default function Layout() {
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>Đồ án cuối học phần — Hệ thống TMDT vé sự kiện &amp; tour du lịch tích hợp AI/RAG.</p>
-          <p>Spring Boot 3.5 · React 19 · PostgreSQL · MongoDB</p>
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div className="lg:col-span-2">
+            <Link to="/" className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <span className="grid size-8 place-items-center rounded-lg bg-brand-600 text-white">T</span>
+              <span>Ticket<span className="text-brand-600">Go</span></span>
+            </Link>
+            <p className="mt-3 max-w-sm leading-relaxed text-slate-500">
+              Đặt vé sự kiện và tour du lịch trong nước. Giữ chỗ tức thì, vé QR gửi ngay sau khi thanh toán.
+            </p>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-900">Khám phá</p>
+            <ul className="mt-3 space-y-2 text-slate-500">
+              <li><Link to="/events" className="hover:text-brand-700">Sự kiện</Link></li>
+              <li><Link to="/tours" className="hover:text-brand-700">Tour du lịch</Link></li>
+              <li><Link to="/register" className="hover:text-brand-700">Đăng bán cùng TicketGo</Link></li>
+            </ul>
+          </div>
+          <div>
+            <p className="font-semibold text-slate-900">Hỗ trợ</p>
+            <ul className="mt-3 space-y-2 text-slate-500">
+              <li><Link to="/chat" className="hover:text-brand-700">Trợ lý AI 24/7</Link></li>
+              <li><Link to="/tickets" className="hover:text-brand-700">Tra cứu vé của tôi</Link></li>
+              <li><Link to="/chat?q=Chính sách hủy đơn" className="hover:text-brand-700">Chính sách hủy đơn</Link></li>
+            </ul>
+          </div>
+        </div>
+        <div className="border-t border-slate-100">
+          <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-slate-400">© {YEAR} TicketGo. Bảo lưu mọi quyền.</p>
         </div>
       </footer>
     </div>

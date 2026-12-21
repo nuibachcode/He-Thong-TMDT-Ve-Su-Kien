@@ -1,4 +1,4 @@
-# TicketGo — Hệ thống TMDT vé sự kiện & tour du lịch tích hợp AI/RAG
+﻿# TicketGo — Hệ thống TMDT vé sự kiện & tour du lịch tích hợp AI/RAG
 
 > Kiến trúc microservices theo báo cáo Nhóm 11 · **Chạy toàn hệ thống bằng Docker Compose**
 > Spring Boot 3.5 WebFlux · API Gateway · PostgreSQL + pgvector · MongoDB · Redis · RabbitMQ · React 19 + Vite
@@ -86,7 +86,7 @@ Xem [thiết kế DDD, UML và đối chiếu quy tắc nghiệp vụ](docs/09-k
 - Nguồn lập chỉ mục: sự kiện/tour đang công bố lấy từ Catalog (`GET /internal/content/published`) và chính sách từ file seed. AI lập lại chỉ mục khi khởi động, khi Catalog báo thay đổi hoặc khi admin gọi reindex.
 - Pipeline: ingest → chunk 1.400 ký tự → embedding → pgvector top-k → prompt + guardrail → trả lời kèm citation.
 - `AI_PROVIDER=mock` (mặc định): embedding lexical + trả lời trích xuất, **không cần Internet/quota**.
-- `AI_PROVIDER=gemini` + `GEMINI_API_KEY=...`: dùng `gemini-embedding-001` (768 chiều) và `gemini-3.5-flash`.
+- `AI_PROVIDER=gemini` + `GEMINI_API_KEY=...`: dùng `gemini-embedding-001` (768 chiều) và `gemini-3.5-flash-lite` (dự phòng `gemini-flash-lite-latest`, `gemini-3.5-flash`).
 - Citation có `url` để frontend mở thẳng trang sự kiện/tour.
 - Redis cache embedding + câu trả lời; rate limit 20 tin/phút; guardrail từ chối câu ngoài phạm vi.
 - Gợi ý theo sở thích đã lưu (`PUT /api/ai/interests`) hoặc độ phổ biến.

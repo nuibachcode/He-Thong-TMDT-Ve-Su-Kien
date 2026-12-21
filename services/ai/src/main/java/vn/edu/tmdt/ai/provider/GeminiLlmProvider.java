@@ -65,13 +65,11 @@ public class GeminiLlmProvider {
             return Mono.error(new IllegalStateException("Chua cau hinh GEMINI_CHAT_MODEL"));
         }
         Instant now = clock.instant();
-        List<String> models = configured.stream()
-                .filter(model -> !coolingUntil.getOrDefault(model, Instant.MIN).isAfter(now))
-                .toList();
-        if (models.isEmpty()) {
-            // Every model failed a moment ago: trying them again beats not answering at all.
-            models = configured;
-        }
+        // Models that failed a moment ago are not dropped, only tried last: the one that just came out
+        // of its cooldown may still be overloaded while another has recovered.
+        List<String> models = java.util.stream.Stream.concat(
+                configured.stream().filter(model -> !coolingDown(model, now)),
+                configured.stream().filter(model -> coolingDown(model, now))).toList();
         Duration timeout = Duration.ofSeconds(properties.gemini().attemptTimeoutSeconds());
         Mono<Reply> chain = Mono.error(new IllegalStateException("Khong model Gemini nao tra loi"));
         // Built back to front: each model falls through to the next one on a transient failure.
@@ -90,6 +88,10 @@ public class GeminiLlmProvider {
                     });
         }
         return chain;
+    }
+
+    private boolean coolingDown(String model, Instant now) {
+        return coolingUntil.getOrDefault(model, Instant.MIN).isAfter(now);
     }
 
     private Mono<Reply> call(String model, String system, String prompt, Duration timeout) {

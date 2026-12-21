@@ -11,7 +11,7 @@
       "chính sách",
       "trước ngày khởi hành"
     ],
-    "content": "Chính sách hủy áp dụng cho đơn đặt vé sự kiện và tour du lịch trên TicketGo.\n\nĐơn đang giữ chỗ (PENDING, chưa thanh toán):\n- Khách hủy được bất cứ lúc nào trong 10 phút giữ chỗ, không mất phí. Chỗ được trả lại ngay.\n- Quá 10 phút chưa thanh toán thì đơn tự chuyển sang EXPIRED và chỗ được trả lại.\n\nĐơn đã thanh toán (CONFIRMED):\n- Vé sự kiện hủy được trước giờ sự kiện bắt đầu.\n- Tour hủy được trước ngày khởi hành (tính từ 00:00 giờ Việt Nam của ngày khởi hành).\n- Không hủy được đơn đã có vé được soát, kể cả chỉ một vé.\n- Nếu ban tổ chức đã hủy sự kiện hoặc tour, khách vẫn hủy được đơn dù đã qua giờ diễn ra.\n- Khi hủy, hệ thống thu hồi vé QR, trả chỗ về kho và trả lại lượt sử dụng mã giảm giá.\n\nVề hoàn tiền:\n- Phiên bản hiện tại dùng cổng thanh toán mô phỏng, không phát sinh giao dịch tiền thật, nên hủy đơn không kèm hoàn tiền.\n- Hoàn tiền thật sẽ được áp dụng khi TicketGo kết nối cổng thanh toán thật; khi đó mức hoàn sẽ được công bố riêng."
+    "content": "Chính sách hủy áp dụng cho đơn đặt vé sự kiện và tour du lịch trên TicketGo.\n\nĐơn đang giữ chỗ (chưa thanh toán):\n- Khách hủy được bất cứ lúc nào trong 10 phút giữ chỗ, không mất phí. Chỗ được trả lại ngay.\n- Quá 10 phút chưa thanh toán thì đơn tự hết hạn và chỗ được trả lại.\n\nĐơn đã thanh toán:\n- Vé sự kiện hủy được trước giờ sự kiện bắt đầu.\n- Tour hủy được trước ngày khởi hành (tính từ 00:00 giờ Việt Nam của ngày khởi hành).\n- Không hủy được đơn đã có vé được soát, kể cả chỉ một vé.\n- Nếu ban tổ chức đã hủy sự kiện hoặc tour, khách vẫn hủy được đơn dù đã qua giờ diễn ra.\n- Khi hủy, vé QR bị thu hồi, chỗ được trả về và lượt sử dụng mã giảm giá được hoàn lại.\n\nVề hoàn tiền:\n- Hủy đơn đã thanh toán không kèm hoàn tiền. Khách vui lòng cân nhắc trước khi thanh toán."
   },
   {
     "id": 2,
@@ -20,13 +20,12 @@
     "tags": [
       "thanh toán",
       "vnpay",
-      "sandbox",
+      "ví ticketgo",
       "giữ chỗ",
       "10 phút",
-      "giao dịch",
-      "ví nội bộ"
+      "giao dịch"
     ],
-    "content": "TicketGo hiện hỗ trợ hai phương thức thanh toán mô phỏng, không trừ tiền thật: Ví nội bộ (Sandbox) và VNPay Sandbox. Chưa hỗ trợ MoMo, thẻ quốc tế hay tiền mặt tại quầy.\n\nQuy trình:\n1. Khách chọn vé hoặc tour, hệ thống giữ chỗ trong 10 phút.\n2. Khách nhập mã giảm giá nếu có và xác nhận đặt đơn.\n3. Khách chọn phương thức và bấm thanh toán; hệ thống tạo giao dịch với mã tham chiếu duy nhất.\n4. Thanh toán thành công thì đơn chuyển sang CONFIRMED và vé QR xuất hiện trong mục \"Vé của tôi\".\n5. Quá 10 phút chưa thanh toán thì đơn chuyển sang EXPIRED và chỗ được trả lại.\n\nLưu ý:\n- Mỗi đơn chỉ có một giao dịch; bấm thanh toán lặp lại không bị trừ hai lần.\n- Thanh toán lỗi thì đơn vẫn ở trạng thái chờ thanh toán; khách có thể thử lại khi còn trong thời gian giữ chỗ.\n- Mã giảm giá được tính lượt khi đơn thanh toán thành công; nếu mã đã hết lượt thì không thanh toán được với mã đó.\n- Email xác nhận đơn hàng đang được phát triển; hiện thông tin đơn và vé xem trong mục \"Vé của tôi\"."
+    "content": "TicketGo hỗ trợ hai phương thức thanh toán: Ví TicketGo (xác nhận tức thì) và cổng thanh toán VNPay. Chưa hỗ trợ MoMo, thẻ quốc tế hay tiền mặt tại quầy.\n\nQuy trình:\n1. Khách chọn vé hoặc tour, hệ thống giữ chỗ trong 10 phút.\n2. Khách nhập mã giảm giá nếu có và xác nhận đặt đơn.\n3. Khách chọn phương thức và bấm thanh toán; mỗi giao dịch có một mã tham chiếu riêng.\n4. Thanh toán thành công thì đơn chuyển sang \"Đã thanh toán\" và vé QR xuất hiện ngay trong mục \"Vé của tôi\".\n5. Quá 10 phút chưa thanh toán thì đơn hết hạn và chỗ được trả lại.\n\nLưu ý:\n- Mỗi đơn chỉ thanh toán một lần; bấm thanh toán lặp lại không bị trừ hai lần.\n- Thanh toán không thành công thì đơn vẫn ở trạng thái chờ thanh toán; khách có thể thử lại khi còn trong thời gian giữ chỗ.\n- Mã giảm giá được tính lượt khi đơn thanh toán thành công; mã đã hết lượt thì không áp dụng được.\n- Thông tin đơn và vé QR luôn xem được trong mục \"Vé của tôi\"."
   },
   {
     "id": 3,

@@ -140,6 +140,7 @@ export type BookingSummary = {
   createdAt: string
   expiresAt?: string
   itemCount: number
+  itemsSummary?: string
 }
 
 export type BookingItem = {

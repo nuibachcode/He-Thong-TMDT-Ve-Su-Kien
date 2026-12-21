@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import ReviewSection from '../components/ReviewSection'
 import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getTour, listTours } from '../lib/api'
@@ -16,8 +16,9 @@ const vnDate = new Intl.DateTimeFormat('en-CA', {
 const hasDeparted = (departureDate?: string) => !!departureDate && departureDate <= vnDate.format(new Date())
 
 export function Tours() {
-  const [q, setQ] = useState('')
-  const [search, setSearch] = useState('')
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(() => params.get('q') ?? '')
+  const [search, setSearch] = useState(() => params.get('q') ?? '')
   const tours = useQuery({ queryKey: ['tours', search], queryFn: () => listTours(search || undefined) })
 
   return (

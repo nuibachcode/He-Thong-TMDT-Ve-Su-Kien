@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import ReviewSection from '../components/ReviewSection'
 import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getEvent } from '../lib/api'
+import { categoryLabel } from '../lib/labels'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
 const hasStarted = (startAt: string) => Date.now() >= Date.parse(startAt)
@@ -73,7 +74,7 @@ export default function EventDetail() {
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <img src={data.coverImageUrl} alt={data.title} className="h-64 w-full bg-slate-200 object-cover" />
         <div className="p-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{data.category}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{categoryLabel(data.category)}</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">{data.title}</h1>
           <p className="mt-2 text-slate-600">
             {formatDateTime(data.startAt)} — {formatDateTime(data.endAt)}
@@ -155,7 +156,7 @@ export default function EventDetail() {
           >
             {submitting ? 'Đang giữ chỗ...' : 'Đặt vé (giữ chỗ 10 phút)'}
           </button>
-          <p className="mt-2 text-center text-xs text-slate-500">Thanh toán mô phỏng, không trừ tiền thật.</p>
+          <p className="mt-2 text-center text-xs text-slate-500">Giữ chỗ 10 phút để bạn hoàn tất thanh toán.</p>
         </aside>
       </div>
       <ReviewSection targetType="EVENT" targetId={data.id} />

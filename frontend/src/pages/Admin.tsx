@@ -18,6 +18,7 @@ import {
   getErrorMessage,
 } from '../lib/api'
 import { formatCurrency } from '../lib/format'
+import { itemTypeLabel, roleLabel } from '../lib/labels'
 
 export default function Admin() {
   const client = useQueryClient()
@@ -50,7 +51,7 @@ export default function Admin() {
   const reindex = useMutation({
     mutationFn: adminReindexAi,
     onSuccess: (res) => {
-      setNotice(`Đã reindex ${res.chunks} chunks (provider: ${res.provider})`)
+      setNotice(`Đã cập nhật ${res.chunks} đoạn dữ liệu cho trợ lý AI (${res.provider}).`)
       setError('')
     },
     onError: (err) => setError(getErrorMessage(err)),
@@ -118,7 +119,7 @@ export default function Admin() {
           disabled={reindex.isPending}
           className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
         >
-          {reindex.isPending ? 'Đang reindex...' : 'Reindex dữ liệu AI'}
+          {reindex.isPending ? 'Đang cập nhật...' : 'Cập nhật dữ liệu trợ lý AI'}
         </button>
       </div>
       {notice && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
@@ -167,7 +168,7 @@ export default function Admin() {
               <div key={`${item.type}-${item.id}`} className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <div>
                   <p className="font-medium text-slate-800">{item.title}</p>
-                  <p className="text-xs text-slate-500">{item.type}</p>
+                  <p className="text-xs text-slate-500">{itemTypeLabel(item.type)}</p>
                 </div>
                 <div className="flex gap-2">
                   <button
@@ -196,7 +197,7 @@ export default function Admin() {
                 <div>
                   <p className="font-medium text-slate-800">{user.fullName}</p>
                   <p className="text-xs text-slate-500">
-                    {user.email} · {user.role}
+                    {user.email} · {roleLabel(user.role)}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

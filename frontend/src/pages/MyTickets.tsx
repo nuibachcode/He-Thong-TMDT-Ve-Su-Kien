@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { cancelBooking, getErrorMessage, getTickets, listBookings } from '../lib/api'
 import type { Ticket } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
+import { bookingStatusLabel, itemTypeLabel, statusTone } from '../lib/labels'
 
 export default function MyTickets() {
   const client = useQueryClient()
@@ -49,14 +50,16 @@ export default function MyTickets() {
             <div key={booking.code} className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-slate-900">{booking.code}</p>
+                  <p className="font-semibold text-slate-900">{booking.itemsSummary || itemTypeLabel(booking.bookingType)}</p>
                   <p className="text-sm text-slate-600">
-                    {booking.bookingType} · {formatDateTime(booking.createdAt)} · {booking.itemCount} mục
+                    Mã đơn {booking.code} · {itemTypeLabel(booking.bookingType)} · đặt lúc {formatDateTime(booking.createdAt)}
                   </p>
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-brand-700">{formatCurrency(booking.totalAmount)}</p>
-                  <p className="text-xs font-medium text-slate-500">{booking.status}</p>
+                  <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${statusTone(booking.status)}`}>
+                    {bookingStatusLabel(booking.status)}
+                  </span>
                 </div>
               </div>
 
@@ -78,14 +81,14 @@ export default function MyTickets() {
                   <button
                     disabled={cancel.isPending}
                     onClick={() => {
-                      if (confirm(`Huỷ đơn ${booking.code}?`)) {
+                      if (confirm(`Bạn chắc chắn muốn hủy đơn ${booking.code}?`)) {
                         setError('')
                         cancel.mutate(booking.code)
                       }
                     }}
                     className="rounded-lg border border-rose-200 px-3 py-1.5 font-medium text-rose-600 disabled:opacity-50"
                   >
-                    Huỷ đơn
+                    Hủy đơn
                   </button>
                 )}
               </div>
@@ -102,7 +105,7 @@ export default function MyTickets() {
                       />
                       <div>
                         <p className="font-medium text-slate-900">{ticket.itemName}</p>
-                        <p className="text-sm text-slate-600">Ticket ID: {ticket.ticketId}</p>
+                        <p className="text-sm text-slate-600">Mã vé: {ticket.ticketId}</p>
                         <p className="text-sm text-slate-600">Số lượng: {ticket.quantity}</p>
                         {ticket.checkedInAt ? (
                           <p className="mt-1 text-xs font-medium text-amber-700">

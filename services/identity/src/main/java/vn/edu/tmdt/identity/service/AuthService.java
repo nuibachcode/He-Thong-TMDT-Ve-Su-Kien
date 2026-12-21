@@ -18,12 +18,16 @@ public class AuthService {
     private static final String EMAIL_REQUIRED = "Vui lòng nhập email";
     private static final String NAME_REQUIRED = "Vui lòng nhập họ tên";
     private static final String PASSWORD_LENGTH = "Mật khẩu phải có từ 8 đến 72 ký tự";
+    private static final String EMAIL_LENGTH = "Email tối đa 160 ký tự";
+    private static final String NAME_LENGTH = "Họ tên tối đa 120 ký tự";
+    private static final String PHONE_LENGTH = "Số điện thoại tối đa 20 ký tự";
 
-    public record RegisterRequest(@Email(message = EMAIL_INVALID) @NotBlank(message = EMAIL_REQUIRED) String email,
+    public record RegisterRequest(@Email(message = EMAIL_INVALID) @NotBlank(message = EMAIL_REQUIRED)
+                                  @Size(max = 160, message = EMAIL_LENGTH) String email,
                                   @NotBlank(message = "Vui lòng nhập mật khẩu")
                                   @Size(min = 8, max = 72, message = PASSWORD_LENGTH) String password,
-                                  @NotBlank(message = NAME_REQUIRED) String fullName,
-                                  String phone) {
+                                  @NotBlank(message = NAME_REQUIRED) @Size(max = 120, message = NAME_LENGTH) String fullName,
+                                  @Size(max = 20, message = PHONE_LENGTH) String phone) {
     }
 
     public record LoginRequest(@Email(message = EMAIL_INVALID) @NotBlank(message = EMAIL_REQUIRED) String email,
@@ -37,7 +41,8 @@ public class AuthService {
     public record AuthView(String accessToken, String tokenType, long expiresIn, UserView user) {
     }
 
-    public record UpdateProfileRequest(@NotBlank(message = NAME_REQUIRED) String fullName, String phone) {
+    public record UpdateProfileRequest(@NotBlank(message = NAME_REQUIRED) @Size(max = 120, message = NAME_LENGTH) String fullName,
+                                       @Size(max = 20, message = PHONE_LENGTH) String phone) {
     }
 
     public record ChangePasswordRequest(@NotBlank(message = "Vui lòng nhập mật khẩu hiện tại") String currentPassword,

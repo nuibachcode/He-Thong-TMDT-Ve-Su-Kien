@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../features/auth/auth-context'
 import { askAi, getChatMessages, getErrorMessage, listChatSessions, sendFeedback } from '../lib/api'
 import type { ChatSession, Citation } from '../lib/api'
+import { itemTypeLabel } from '../lib/labels'
 
 type Message = {
   id: string
@@ -14,7 +16,7 @@ type Message = {
 
 const suggestions = [
   'Tour Đà Lạt 3 ngày và 4 ngày khác nhau thế nào?',
-  'Huỷ tour trước 5 ngày có được hoàn tiền không?',
+  'Tour đã thanh toán có hủy được không?',
   'Tour Phú Quốc có bao gồm vé máy bay không?',
 ]
 
@@ -24,7 +26,7 @@ export default function Chat() {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách huỷ vé hoặc so sánh các tour.',
+        'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách hủy vé hoặc so sánh các tour.',
     },
   ])
   const [input, setInput] = useState('')
@@ -32,6 +34,9 @@ export default function Chat() {
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const { user } = useAuth()
+  const [params] = useSearchParams()
+  const askedFromLink = useRef(false)
 
   const refreshSessions = () => {
     listChatSessions()
@@ -68,7 +73,7 @@ export default function Chat() {
         id: 'welcome',
         role: 'assistant',
         content:
-          'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách huỷ vé hoặc so sánh các tour.',
+          'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách hủy vé hoặc so sánh các tour.',
       },
     ])
   }
@@ -92,7 +97,11 @@ export default function Chat() {
           content: result.answer,
           citations: result.citations,
           messageId: result.messageId,
-          meta: `${result.provider} · ${result.latencyMs} ms${result.fallback ? ' · dự phòng' : ''}`,
+          // Model and timing are only useful to the admin who watches AI quality.
+          meta:
+            user?.role === 'ADMIN'
+              ? `${result.provider} · ${result.latencyMs} ms${result.fallback ? ' · dự phòng' : ''}`
+              : undefined,
         },
       ])
     } catch (err) {
@@ -101,6 +110,15 @@ export default function Chat() {
       setLoading(false)
     }
   }
+
+  // A link like /chat?q=... asks that question right away (once, even in React strict mode).
+  useEffect(() => {
+    const question = params.get('q')
+    if (!question || askedFromLink.current) return
+    askedFromLink.current = true
+    void send(question)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params])
 
   const vote = async (messageId: number, rating: number) => {
     try {
@@ -116,7 +134,7 @@ export default function Chat() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Trợ lý AI</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Câu trả lời dựa trên dữ liệu sự kiện, tour và chính sách của hệ thống, có trích nguồn.
+            Hỏi về giá vé, lịch khởi hành hay chính sách hủy. Câu trả lời luôn kèm nguồn để bạn kiểm tra.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -165,7 +183,7 @@ export default function Chat() {
                       title={`Độ tương đồng ${citation.score}`}
                       className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-100 hover:bg-brand-100"
                     >
-                      {citation.sourceType === 'EVENT' ? 'Sự kiện' : citation.sourceType === 'TOUR' ? 'Tour' : 'Nguồn'}: {citation.title} →
+                      {itemTypeLabel(citation.sourceType)}: {citation.title} →
                     </Link>
                   ) : (
                     <span
@@ -173,7 +191,7 @@ export default function Chat() {
                       className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 ring-1 ring-slate-200"
                       title={`Độ tương đồng ${citation.score}`}
                     >
-                      {citation.sourceType}: {citation.title}
+                      {itemTypeLabel(citation.sourceType)}: {citation.title}
                     </span>
                   ),
                 )}
@@ -182,7 +200,7 @@ export default function Chat() {
 
             {message.role === 'assistant' && message.messageId && (
               <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-                <span>{message.meta}</span>
+                {message.meta && <span>{message.meta}</span>}
                 <button onClick={() => vote(message.messageId as number, 1)} className="hover:text-emerald-600">
                   👍 Hữu ích
                 </button>

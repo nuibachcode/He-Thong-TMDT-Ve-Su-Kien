@@ -17,6 +17,7 @@ import {
   updateTour,
 } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
+import { bookingStatusLabel, contentStatusLabel, statusTone } from '../lib/labels'
 
 export default function Organizer() {
   const client = useQueryClient()
@@ -214,7 +215,8 @@ export default function Organizer() {
                 <div>
                   <p className="font-medium text-slate-800">{event.title}</p>
                   <p className="text-xs text-slate-500">
-                    {formatDateTime(event.startAt)} · {event.sold}/{event.quota} vé · {event.status}
+                    {formatDateTime(event.startAt)} · {event.sold}/{event.quota} vé ·{' '}
+                    <span className={`rounded-full px-1.5 ring-1 ${statusTone(event.status)}`}>{contentStatusLabel(event.status)}</span>
                   </p>
                 </div>
                 <div className="flex gap-1.5">
@@ -230,7 +232,9 @@ export default function Organizer() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => removeEvent.mutate(event.id)}
+                    onClick={() => {
+                      if (confirm(`Xóa sự kiện "${event.title}"? Nếu đã có vé bán ra, sự kiện sẽ được hủy thay vì xóa.`)) removeEvent.mutate(event.id)
+                    }}
                     className="rounded border border-rose-200 px-2 py-0.5 text-xs text-rose-600"
                   >
                     Xóa
@@ -248,7 +252,8 @@ export default function Organizer() {
                 <div>
                   <p className="font-medium text-slate-800">{tour.title}</p>
                   <p className="text-xs text-slate-500">
-                    {tour.destination} · {tour.sold}/{tour.quota} chỗ · {tour.status}
+                    {tour.destination} · {tour.sold}/{tour.quota} chỗ ·{' '}
+                    <span className={`rounded-full px-1.5 ring-1 ${statusTone(tour.status)}`}>{contentStatusLabel(tour.status)}</span>
                   </p>
                 </div>
                 <div className="flex gap-1.5">
@@ -264,7 +269,9 @@ export default function Organizer() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => removeTour.mutate(tour.id)}
+                    onClick={() => {
+                      if (confirm(`Xóa tour "${tour.title}"? Nếu đã có khách đặt, tour sẽ được hủy thay vì xóa.`)) removeTour.mutate(tour.id)
+                    }}
                     className="rounded border border-rose-200 px-2 py-0.5 text-xs text-rose-600"
                   >
                     Xóa
@@ -289,7 +296,7 @@ export default function Organizer() {
                 </div>
                 <div className="text-right">
                   <p className="font-semibold">{formatCurrency(booking.totalAmount)}</p>
-                  <p className="text-xs text-slate-500">{booking.status}</p>
+                  <p className="text-xs text-slate-500">{bookingStatusLabel(booking.status)}</p>
                 </div>
               </div>
             ))}

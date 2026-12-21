@@ -24,7 +24,7 @@ Tổng hợp từ mã nguồn ngày 10/12/2026. Backend đã được kiểm th�
 | Đặt vé sự kiện | Chọn nhiều hạng vé, giới hạn số lượng mỗi đơn, nhập voucher. Không đặt được sự kiện đã bắt đầu |
 | Đặt tour | Chọn một lịch khởi hành và số khách (tối đa 10). Lịch đóng từ ngày khởi hành |
 | Giữ chỗ | 10 phút. Quá hạn thì đơn chuyển `EXPIRED` và trả chỗ |
-| Thanh toán (`/pay/:code`) | Ví nội bộ (MOCK) hoặc VNPay Sandbox, cả hai đều là mô phỏng |
+| Thanh toán (`/pay/:code`) | Ví TicketGo (`MOCK`) hoặc VNPay (`VNPAY_SANDBOX`). Cả hai là cổng mô phỏng, không trừ tiền thật; giao diện hiển thị như trang thật |
 | Vé của tôi (`/tickets`) | Danh sách đơn, xem vé QR kèm ticket ID và trạng thái soát, huỷ đơn |
 | Điều kiện huỷ | Đơn `PENDING` huỷ được. Đơn `CONFIRMED` không huỷ được khi đã diễn ra (trừ khi sự kiện/tour đã `CANCELLED`) hoặc có vé đã soát. Không hoàn tiền thật |
 | Đánh giá | Chỉ người có đơn `CONFIRMED` của sự kiện/tour đó. Chấm 1–5 sao và bình luận, gửi lại thì ghi đè |
@@ -92,14 +92,10 @@ Lời gọi nội bộ cần lưu ý:
 | # | Vấn đề | Ảnh hưởng |
 | --- | --- | --- |
 | 1 | Reindex AI xoá chỉ mục rồi chèn lại từng đoạn, không nằm trong một transaction. Reindex do catalog báo thay đổi chỉ thử lại 3 lần | Trong lúc lập chỉ mục hoặc khi lỗi giữa chừng, chat có thể thiếu dữ liệu. Hết lượt thử thì phải chờ thay đổi tiếp theo, khởi động lại AI hoặc admin bấm reindex |
-| 2 | `policies.json` đã lỗi thời: nhắc MoMo và quy trình hoàn tiền, trong khi hệ thống chỉ có MOCK, VNPay Sandbox và không hoàn tiền | Chat có thể trả lời sai về thanh toán, hoàn tiền. Huỷ đơn không trả lại tiền |
-| 3 | Bị đăng xuất cưỡng bức khi đang chat thì trang chat vẫn giữ phiên chat cũ | Câu hỏi tiếp theo bị từ chối cho đến khi bấm **+ Hội thoại mới** hoặc rời trang chat |
-| 4 | Giảm số vé/số chỗ đúng lúc đang có người đặt: kiểm tra số đã bán và lưu số mới không cùng một bước | Số lượng hiển thị ở catalog có thể thấp hơn số đã bán. Không bán quá số vé |
-| 5 | Tải lại trang khi identity không hoạt động thì giao diện giữ token nhưng chưa có thông tin người dùng | Tạm hiển thị như chưa đăng nhập, tự thử lại mỗi 5 giây và khôi phục phiên khi identity hoạt động lại |
-| 6 | Ngày mẫu chỉ tính tương đối khi seed vào database trống. Volume cũ vẫn giữ ngày cố định cũ | Sự kiện/lịch mẫu đã qua ngày không đặt được. `docker compose down -v` tạo lại dữ liệu mẫu nhưng **xoá toàn bộ dữ liệu** |
-| 7 | Trường quá dài (ví dụ họ tên, số điện thoại, tên hạng vé), sai `Content-Type` hoặc sai phương thức chưa được kiểm tra | API trả lỗi 500. Tên sự kiện và tên hạng vé quá dài (tổng trên 300 ký tự) làm tồn kho không đồng bộ: không bán và không xoá được |
-| 8 | Lời gọi giữa các service chưa đặt thời gian chờ | Khi một service ngừng, yêu cầu có thể treo từ vài chục giây đến hơn 2 phút |
-| 9 | Gateway chưa chuyển lỗi khi service phía sau ngừng | Trả lỗi 500 mặc định, không có thông báo tiếng Việt |
+| 2 | Bị đăng xuất cưỡng bức khi đang chat thì trang chat vẫn giữ phiên chat cũ | Câu hỏi tiếp theo bị từ chối cho đến khi bấm **+ Hội thoại mới** hoặc rời trang chat |
+| 3 | Giảm số vé/số chỗ đúng lúc đang có người đặt: kiểm tra số đã bán và lưu số mới không cùng một bước | Số lượng hiển thị ở catalog có thể thấp hơn số đã bán. Không bán quá số vé |
+| 4 | Tải lại trang khi identity không hoạt động thì giao diện giữ token nhưng chưa có thông tin người dùng | Tạm hiển thị như chưa đăng nhập, tự thử lại mỗi 5 giây và khôi phục phiên khi identity hoạt động lại |
+| 5 | Ngày mẫu chỉ tính tương đối khi seed vào database trống. Volume cũ vẫn giữ ngày cố định cũ | Sự kiện/lịch mẫu đã qua ngày không đặt được. `docker compose down -v` tạo lại dữ liệu mẫu nhưng **xoá toàn bộ dữ liệu** |
 
 ## Phần 2. Hướng dẫn chạy (macOS)
 

@@ -29,9 +29,23 @@ class GlobalExceptionHandlerTest {
         assertRejected("{\"bookingType\":\"\"," + ITEMS + "}", "Loại đơn không hợp lệ");
         assertRejected("{\"bookingType\":\"EVENT\"," + ITEMS + ",\"contactEmail\":\"x\"}",
                 "Email liên hệ không hợp lệ");
+        assertRejected("{\"bookingType\":\"EVENT\"," + ITEMS + ",\"contactName\":\"" + "A".repeat(121) + "\"}",
+                "Họ tên liên hệ tối đa 120 ký tự");
+        assertRejected("{\"bookingType\":\"EVENT\"," + ITEMS + ",\"contactPhone\":\"" + "9".repeat(21) + "\"}",
+                "Số điện thoại liên hệ tối đa 20 ký tự");
         assertRejected("{", "Dữ liệu gửi lên không hợp lệ");
         assertRejected("{\"bookingType\":\"EVENT\",\"items\":\"x\"}", "Dữ liệu gửi lên không hợp lệ");
         verifyNoInteractions(bookings);
+    }
+
+    @Test
+    void wrongContentTypeAndMethodAreNotServerErrors() throws Exception {
+        mvc.perform(post("/api/bookings").contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.message").value("Định dạng dữ liệu không được hỗ trợ"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/bookings"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.message").value("Thao tác này không được hỗ trợ"));
     }
 
     @Test

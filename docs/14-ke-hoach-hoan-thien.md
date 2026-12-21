@@ -43,6 +43,9 @@ Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model c
 - [ ] 2.10 (Nếu kịp) Bỏ `findAll()` trong catalog khi đặt vé; truy vấn theo ID.
 - [x] 2.12 Gateway và AI chỉ lưu DNS tối đa 5 giây (`DnsConfig`). Trước đó, container vừa tạo lại có IP mới nhưng Gateway vẫn gọi IP cũ tới 10 phút, làm hỏng kịch bản cập nhật tự động.
 - [x] 2.13 Gateway tự thử lại tối đa 2 lần (cách 0,5s rồi 1s) cho request GET khi service từ chối kết nối; POST/PUT không thử lại để không tạo đơn/thanh toán 2 lần. DNS lookup tối đa 1,5s.
+- [x] 2.14 Giao diện như trang thật: bỏ "Đồ án cuối học phần", khung trạng thái hệ thống, tài khoản demo, chữ "Sandbox/mô phỏng"; footer, favicon, mô tả trang mới; mọi mã trạng thái (`PENDING`, `CUSTOMER`, `music`...) hiện tiếng Việt qua `frontend/src/lib/labels.ts`; đơn hết hạn/đã hủy không còn nút thanh toán; "Vé của tôi" hiện tên vé/tour; xóa sự kiện/tour có hỏi xác nhận; thông số model/thời gian chat chỉ admin thấy. Tài khoản demo nay chỉ ghi trong README và docs/12.
+- [x] 2.15 Dữ liệu nhập sai không còn trả 500: giới hạn độ dài họ tên/email/số điện thoại/thông tin liên hệ (báo lỗi tiếng Việt), sai định dạng → 415, sai phương thức → 405, sai đường dẫn → 404, dữ liệu vượt giới hạn database → 400, ở cả 6 service.
+- [x] 2.16 AI: model đang "nghỉ" sau lỗi không bị bỏ hẳn mà xếp thử sau cùng; model chính đổi sang `gemini-3.5-flash-lite` vì `gemini-3.5-flash` quá tải liên tục (trả lời 1,6–2,7s). Chính sách hủy/thanh toán viết lại như trang thật, vẫn đúng hệ thống (không hoàn tiền).
 - [ ] 2.11 Chạy lại toàn bộ test (`mvn test` 7 service, `npm run build`, `npm run lint`) và 2 script smoke.
   - Lần chạy 21/12 (sau khi sửa 2.2–2.7, 2.13): 128 test Java đạt (identity 3, catalog 29, inventory 6, order 25, payment 9, gateway 19, ai 37); `npm run build` đạt; lint 2 cảnh báo cũ ở `auth-context.tsx`, 0 lỗi; `smoke.ps1` và `smoke-booking.ps1` đạt. Chạy lại lần cuối trước khi nộp.
 

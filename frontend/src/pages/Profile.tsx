@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../features/auth/auth-context'
 import { becomeOrganizer, changePassword, getErrorMessage, updateProfile } from '../lib/api'
+import { roleLabel } from '../lib/labels'
 
 export default function Profile() {
   const { user, setAuth, refresh } = useAuth()
@@ -63,7 +64,7 @@ export default function Profile() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Hồ sơ cá nhân</h1>
         <p className="mt-1 text-sm text-slate-600">
-          {user.email} · Vai trò hiện tại: <strong>{user.role}</strong>
+          {user.email} · Loại tài khoản: <strong>{roleLabel(user.role)}</strong>
         </p>
       </div>
 
@@ -77,6 +78,7 @@ export default function Profile() {
             <label className="block text-xs text-slate-500">Họ và tên</label>
             <input
               value={fullName}
+              maxLength={120}
               onChange={(e) => setFullName(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
@@ -85,6 +87,7 @@ export default function Profile() {
             <label className="block text-xs text-slate-500">Số điện thoại</label>
             <input
               value={phone}
+              maxLength={20}
               onChange={(e) => setPhone(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />

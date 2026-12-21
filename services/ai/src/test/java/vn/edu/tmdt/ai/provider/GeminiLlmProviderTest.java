@@ -101,6 +101,26 @@ class GeminiLlmProviderTest {
     }
 
     @Test
+    void stillTriesAModelThatIsCoolingDownWhenTheOthersFail() {
+        Map<String, HttpStatus> status = new java.util.HashMap<>(Map.of(
+                "primary", HttpStatus.SERVICE_UNAVAILABLE,
+                "lite", HttpStatus.OK));
+        GeminiLlmProvider provider = provider(status);
+        provider.generate("system", "first").block();             // primary fails, lite answers
+
+        clock.advance(java.time.Duration.ofSeconds(30));
+        status.put("lite", HttpStatus.SERVICE_UNAVAILABLE);
+        assertThatThrownBy(() -> provider.generate("system", "second").block()); // lite now cools longer
+
+        clock.advance(java.time.Duration.ofSeconds(35));          // primary's cooldown is over, lite's is not
+        status.put("lite", HttpStatus.OK);
+        calledModels.clear();
+
+        assertThat(provider.generateWithModel("system", "third").block().model()).isEqualTo("lite");
+        assertThat(calledModels).containsExactly("primary", "lite");
+    }
+
+    @Test
     void listsPrimaryThenFallbacksWithoutDuplicates() {
         AiProperties.Gemini gemini = new AiProperties.Gemini("key", "primary", "embed",
                 " lite , primary,,other ", null);
