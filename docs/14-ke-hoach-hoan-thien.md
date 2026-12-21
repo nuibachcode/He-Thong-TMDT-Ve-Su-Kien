@@ -32,18 +32,19 @@ Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model c
 ## 2. Sửa lỗi code
 
 - [x] 2.1 Danh sách sự kiện/tour ẩn sự kiện đã diễn ra và tour không còn lịch khởi hành.
-- [ ] 2.2 Nội dung bị `REJECTED` sửa xong được gửi duyệt lại (về `PENDING`); sửa cả test `rejectedEventStaysRejectedAfterEdit`.
-- [ ] 2.3 Payment lưu được giao dịch `FAILED` (không bị rollback); thanh toán lại sau khi `FAILED` không báo thành công.
-- [ ] 2.4 Doanh thu nhà tổ chức trừ phần giảm giá voucher, khớp với doanh thu admin.
-- [ ] 2.5 Đặt timeout cho mọi lời gọi giữa service (order, payment, catalog, ai).
-- [ ] 2.6 Gateway trả 503 tiếng Việt khi service phía sau ngừng (thay lỗi 500 mặc định).
-- [ ] 2.7 Ảnh bìa khớp nội dung sự kiện/tour.
-- [ ] 2.8 Dữ liệu mẫu có ngày trong tương lai. Đã reset volume ngày 21/12, nhưng sau đó `smoke-booking.ps1` đã tạo thêm sự kiện, voucher và đơn thử. **Reset lần cuối (`docker compose down -v`) trước khi xuất CSDL ở mục 5.2 và trước hôm thi.**
+- [x] 2.2 Nội dung bị `REJECTED` sửa xong được gửi duyệt lại (về `PENDING`). Test `editingRejectedEventResubmitsItForReview`, `editingRejectedTourResubmitsItForReview`.
+- [x] 2.3 Payment lưu được giao dịch `FAILED` (bỏ `@Transactional` bao cả hàm); `FAILED` được thanh toán lại trên cùng dòng; giao dịch đang `PENDING` hoặc bấm 2 lần cùng lúc trả 409. `PaymentServiceTest` 8 test.
+- [x] 2.4 Doanh thu nhà tổ chức trừ phần giảm giá voucher (chia theo tỉ lệ nếu đơn có nhiều nhà tổ chức), cộng lại bằng doanh thu admin. `OrganizerRevenueTest`.
+- [x] 2.5 Timeout mọi lời gọi giữa service: `spring.http.client.connect-timeout` 2s / `read-timeout` 5s (payment 10s) cho catalog, order, payment; Gateway 15s mỗi route, AI 60s. AI → Catalog và Gemini đã có timeout riêng.
+- [x] 2.6 Gateway trả 503 tiếng Việt khi service phía sau ngừng/đang khởi động, 504 khi quá chậm (`BackendErrorHandler`, kèm `Retry-After: 5`). Đã thử thật: stop catalog → 503 sau ~7s; pause catalog → 504 sau 15s.
+- [x] 2.7 Ảnh bìa thật, đúng chủ đề, lấy từ Wikimedia Commons, lưu trong `frontend/public/covers/` (chạy không cần Internet); nguồn và giấy phép ở `frontend/public/covers/CREDITS.md`.
+- [ ] 2.8 Dữ liệu mẫu có ngày trong tương lai. Đã reset lần 2 ngày 21/12 sau khi đổi ảnh bìa (dữ liệu hiện sạch). Đã reset volume ngày 21/12, nhưng sau đó `smoke-booking.ps1` đã tạo thêm sự kiện, voucher và đơn thử. **Reset lần cuối (`docker compose down -v`) trước khi xuất CSDL ở mục 5.2 và trước hôm thi.**
 - [ ] 2.9 (Nếu kịp) Mỗi vé một mã QR riêng thay vì một QR cho nhiều vé; ký HMAC cho QR.
 - [ ] 2.10 (Nếu kịp) Bỏ `findAll()` trong catalog khi đặt vé; truy vấn theo ID.
 - [x] 2.12 Gateway và AI chỉ lưu DNS tối đa 5 giây (`DnsConfig`). Trước đó, container vừa tạo lại có IP mới nhưng Gateway vẫn gọi IP cũ tới 10 phút, làm hỏng kịch bản cập nhật tự động.
-- [ ] 2.13 Gateway trả 500 trong lúc service phía sau đang khởi động (gặp khi build lại). Gộp với 2.6: trả 503 tiếng Việt, cân nhắc retry 1 lần cho request GET.
+- [x] 2.13 Gateway tự thử lại tối đa 2 lần (cách 0,5s rồi 1s) cho request GET khi service từ chối kết nối; POST/PUT không thử lại để không tạo đơn/thanh toán 2 lần. DNS lookup tối đa 1,5s.
 - [ ] 2.11 Chạy lại toàn bộ test (`mvn test` 7 service, `npm run build`, `npm run lint`) và 2 script smoke.
+  - Lần chạy 21/12 (sau khi sửa 2.2–2.7, 2.13): 128 test Java đạt (identity 3, catalog 29, inventory 6, order 25, payment 9, gateway 19, ai 37); `npm run build` đạt; lint 2 cảnh báo cũ ở `auth-context.tsx`, 0 lỗi; `smoke.ps1` và `smoke-booking.ps1` đạt. Chạy lại lần cuối trước khi nộp.
 
 ## 3. Giám sát và cập nhật tự động (bắt buộc khi thi)
 

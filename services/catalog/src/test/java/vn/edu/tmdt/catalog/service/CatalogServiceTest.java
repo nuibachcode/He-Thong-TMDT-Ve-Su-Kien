@@ -108,12 +108,22 @@ class CatalogServiceTest {
     }
 
     @Test
-    void rejectedEventStaysRejectedAfterEdit() {
+    void editingRejectedEventResubmitsItForReview() {
         event.status = "REJECTED";
 
         var view = service.updateEvent(ORGANIZER, 5L, tickets(ticket("Standard", 250000, 10, 4)));
 
-        assertEquals("REJECTED", view.status());
+        assertEquals("PENDING", view.status());
+    }
+
+    @Test
+    void editingRejectedTourResubmitsItForReview() {
+        tour.status = "REJECTED";
+
+        var view = service.updateTour(ORGANIZER, 6L, new TourInput(null, null, null, null, null, null,
+                "Mo ta moi", null, null, null, null, null));
+
+        assertEquals("PENDING", view.status());
     }
 
     @Test

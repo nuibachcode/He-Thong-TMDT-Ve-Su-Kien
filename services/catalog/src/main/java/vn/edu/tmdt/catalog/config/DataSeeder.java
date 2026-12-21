@@ -47,27 +47,27 @@ public class DataSeeder {
                     "music", haNoi, daysAhead(30, 20, 0), daysAhead(30, 22, 0),
                     "Đêm nhạc tưởng nhớ Trịnh Công Sơn với dàn nhạc giao hưởng, hai phần Tình yêu và Biển. "
                             + "Thời lượng 120 phút, phù hợp khán giả từ 12 tuổi.",
-                    "https://picsum.photos/seed/trinh/1200/700");
+                    "/covers/event-trinh.jpg");
             ticket(concert, sequence, "VIP", 1500000, 60, 4);
             ticket(concert, sequence, "Standard", 700000, 200, 6);
 
             Event comedy = event(events, sequence, "Hài kịch: Chuyện Nhà Bên",
                     "theater", hcm, daysAhead(14, 19, 30), daysAhead(14, 21, 15),
                     "Vở hài kịch tình huống về khu chung cư cũ, dài 105 phút, phù hợp khán giả từ 10 tuổi.",
-                    "https://picsum.photos/seed/comedy/1200/700");
+                    "/covers/event-comedy.jpg");
             ticket(comedy, sequence, "Standard", 350000, 300, 6);
             ticket(comedy, sequence, "Couple", 600000, 80, 2);
 
             Event workshop = event(events, sequence, "Workshop: Nhiếp ảnh đường phố cùng máy ảnh điện thoại",
                     "workshop", hcm, daysAhead(10, 9, 0), daysAhead(10, 12, 0),
                     "Workshop 3 giờ về bố cục, ánh sáng và đạo đức khi chụp ảnh đường phố. Giới hạn 30 học viên.",
-                    "https://picsum.photos/seed/photo/1200/700");
+                    "/covers/event-photo.jpg");
             ticket(workshop, sequence, "Học viên", 450000, 30, 2);
 
             Event run = event(events, sequence, "Giải chạy đêm Sài Gòn 2026 — 5km và 10km",
                     "sport", outdoor, daysAhead(60, 18, 0), daysAhead(60, 22, 0),
                     "Giải chạy đêm ven sông với cự ly 5km và 10km, có nước uống, y tế và huy chương.",
-                    "https://picsum.photos/seed/run/1200/700");
+                    "/covers/event-run.jpg");
             ticket(run, sequence, "5km", 250000, 500, 4);
             ticket(run, sequence, "10km", 350000, 500, 4);
 
@@ -80,7 +80,7 @@ public class DataSeeder {
                     "Đà Lạt", "TP. Hồ Chí Minh", 3, 2, 2890000,
                     "Tour 3 ngày 2 đêm: Đồi chè Cầu Đất, hồ Tuyền Lâm, chùa Linh Phước, chợ đêm Đà Lạt. "
                             + "Khách sạn 3 sao, xe giường nằm khứ hồi, có ăn sáng.",
-                    "https://picsum.photos/seed/dalat3/1200/700");
+                    "/covers/tour-dalat-3n2d.jpg");
             schedule(dalat3, sequence, today.plusDays(11), 2890000, 24);
             schedule(dalat3, sequence, today.plusDays(25), 2990000, 20);
 
@@ -88,7 +88,7 @@ public class DataSeeder {
                     "Đà Lạt", "TP. Hồ Chí Minh", 4, 3, 3990000,
                     "Tour 4 ngày 3 đêm có thêm thác Datanla, làng Cù Lần, chèo thuyền hồ Tuyền Lâm. "
                             + "Lịch trình nhẹ nhàng, phù hợp gia đình.",
-                    "https://picsum.photos/seed/dalat4/1200/700");
+                    "/covers/tour-dalat-4n3d.jpg");
             schedule(dalat4, sequence, today.plusDays(18), 3990000, 18);
             schedule(dalat4, sequence, today.plusDays(46), 4190000, 22);
 
@@ -96,7 +96,7 @@ public class DataSeeder {
                     "Phú Quốc", "TP. Hồ Chí Minh", 4, 3, 5490000,
                     "Tour 4 ngày 3 đêm: lặn san hô Hòn Thơm, cáp treo vượt biển, làng chài Hàm Ninh. "
                             + "Không bao gồm vé máy bay; resort 3 sao sát biển.",
-                    "https://picsum.photos/seed/phuquoc/1200/700");
+                    "/covers/tour-phu-quoc.jpg");
             phuQuoc.excluded = List.of("Vé máy bay", "Chi phí cá nhân", "Đồ uống ngoài chương trình");
             schedule(phuQuoc, sequence, today.plusDays(24), 5490000, 16);
             schedule(phuQuoc, sequence, today.plusDays(50), 5790000, 20);
@@ -105,7 +105,7 @@ public class DataSeeder {
                     "Hà Giang", "Hà Nội", 3, 2, 2490000,
                     "Tour 3 ngày 2 đêm qua Đồng Văn, Mèo Vạc, đèo Mã Pí Lèng và sông Nho Quế. "
                             + "Nhiều đường đèo, không phù hợp trẻ dưới 5 tuổi.",
-                    "https://picsum.photos/seed/hagiang/1200/700");
+                    "/covers/tour-ha-giang.jpg");
             schedule(haGiang, sequence, today.plusDays(9), 2490000, 14);
             schedule(haGiang, sequence, today.plusDays(45), 2590000, 14);
 
@@ -113,7 +113,7 @@ public class DataSeeder {
                     "Hội An", "Đà Nẵng", 2, 1, 1690000,
                     "Tour 2 ngày 1 đêm: phố cổ, thả đèn hoa đăng, rừng dừa Bảy Mẫu. "
                             + "Khởi hành từ Đà Nẵng, không gồm vé máy bay.",
-                    "https://picsum.photos/seed/hoian/1200/700");
+                    "/covers/tour-hoi-an.jpg");
             schedule(hoiAn, sequence, today.plusDays(12), 1690000, 20);
             schedule(hoiAn, sequence, today.plusDays(33), 1790000, 20);
 

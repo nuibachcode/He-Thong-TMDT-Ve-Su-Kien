@@ -29,6 +29,7 @@ import vn.edu.tmdt.order.common.AppException;
 import vn.edu.tmdt.order.config.RabbitConfig;
 import vn.edu.tmdt.order.domain.Booking;
 import vn.edu.tmdt.order.domain.BookingItem;
+import vn.edu.tmdt.order.domain.BookingPrice;
 import vn.edu.tmdt.order.domain.BookingStatus;
 import vn.edu.tmdt.order.domain.Voucher;
 import vn.edu.tmdt.order.repository.BookingRepository;
@@ -279,14 +280,16 @@ public class BookingService {
         BigDecimal revenue = BigDecimal.ZERO;
         long ticketsSold = 0;
         for (Booking booking : bookings.findByStatus(BookingStatus.CONFIRMED)) {
+            BigDecimal gross = BigDecimal.ZERO;
             for (BookingItem item : booking.getItems()) {
                 if (!item.getOrganizerId().equals(organizerId)) {
                     continue;
                 }
                 orderIds.add(booking.getId());
-                revenue = revenue.add(item.getAmount());
+                gross = gross.add(item.getAmount());
                 ticketsSold += item.getQuantity();
             }
+            revenue = revenue.add(afterDiscount(gross, booking.getPrice()));
         }
         InventoryClient.OrganizerStat stock = inventory.organizerStat(organizerId);
         double fillRate = stock.quota() == 0 ? 0 : Math.round((double) stock.sold() / stock.quota() * 1000) / 1000.0;
@@ -294,6 +297,17 @@ public class BookingService {
         return new OrgStats(revenue.setScale(2, RoundingMode.HALF_UP), orderIds.size(), ticketsSold,
                 fillRate, pending.getOrDefault("pendingEvents", 0L),
                 pending.getOrDefault("pendingTours", 0L));
+    }
+
+    /**
+     * The organizer's share of what the customer actually paid: the voucher discount is split across
+     * organizers in proportion to their part of the subtotal, so all shares add up to the admin revenue.
+     */
+    static BigDecimal afterDiscount(BigDecimal gross, BookingPrice price) {
+        if (gross.signum() == 0 || price.subtotal().signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return price.totalAmount().multiply(gross).divide(price.subtotal(), 10, RoundingMode.HALF_UP);
     }
 
     @Transactional(readOnly = true)

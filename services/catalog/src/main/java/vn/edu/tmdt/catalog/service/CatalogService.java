@@ -359,6 +359,9 @@ public class CatalogService {
         }
         if ("PUBLISHED".equals(event.status) && !reviewedBefore.equals(reviewedValues(event))) {
             event.status = "PENDING";
+        } else if ("REJECTED".equals(event.status)) {
+            // Saving a rejected item is how the organizer resubmits it for review.
+            event.status = "PENDING";
         }
         // Ids are allocated only after every check passed, so a rejected request writes nothing.
         event.ticketTypes.stream().filter(def -> def.id == null)
@@ -455,6 +458,9 @@ public class CatalogService {
             }
         }
         if ("PUBLISHED".equals(tour.status) && !reviewedBefore.equals(reviewedValues(tour))) {
+            tour.status = "PENDING";
+        } else if ("REJECTED".equals(tour.status)) {
+            // Saving a rejected item is how the organizer resubmits it for review.
             tour.status = "PENDING";
         }
         tour.schedules.stream().filter(def -> def.id == null)

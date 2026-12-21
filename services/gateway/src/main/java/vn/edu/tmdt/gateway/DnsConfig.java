@@ -17,9 +17,13 @@ import reactor.netty.http.client.HttpClient;
 public class DnsConfig {
 
     static final Duration MAX_DNS_CACHE = Duration.ofSeconds(5);
+    static final Duration DNS_QUERY_TIMEOUT = Duration.ofMillis(1500);
 
     static HttpClient shortDnsCache(HttpClient client) {
+        // Docker's DNS answers in milliseconds; a stopped container's name is otherwise forwarded to the
+        // host's DNS and the lookup hangs for seconds before the gateway can answer 503.
         return client.resolver(spec -> spec
+                .queryTimeout(DNS_QUERY_TIMEOUT)
                 .cacheMaxTimeToLive(MAX_DNS_CACHE)
                 .cacheNegativeTimeToLive(Duration.ZERO));
     }

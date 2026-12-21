@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.tmdt.payment.client.OrderClient;
@@ -31,7 +32,10 @@ public class PaymentService {
         this.gateways = gateways;
     }
 
-    @Transactional
+    /**
+     * Not transactional on purpose: every save commits on its own, so a FAILED attempt stays in the
+     * database (for the history and the admin) instead of being rolled back with the exception.
+     */
     public PaymentView pay(String code, Long userId, String email, String method) {
         if (userId == null) {
             throw AppException.unauthorized("Bạn cần đăng nhập");
@@ -40,9 +44,12 @@ public class PaymentService {
         if (!userId.equals(booking.userId())) {
             throw AppException.unauthorized("Không phải chủ đơn hàng");
         }
-        Payment existing = payments.findByBookingCode(code).orElse(null);
-        if (existing != null) {
-            return view(existing);
+        Payment payment = payments.findByBookingCode(code).orElse(null);
+        if (payment != null && "SUCCESS".equals(payment.status)) {
+            return view(payment);
+        }
+        if (payment != null && "PENDING".equals(payment.status)) {
+            throw AppException.conflict("Giao dịch của đơn này đang được xử lý, vui lòng đợi");
         }
         if (!"PENDING".equals(booking.status())) {
             throw AppException.conflict("Đơn hàng không ở trạng thái chờ thanh toán");
@@ -53,19 +60,27 @@ public class PaymentService {
 
         PaymentGateway gateway = resolveGateway(method);
 
-        Payment payment = new Payment();
-        payment.bookingCode = code;
-        payment.userId = userId;
+        // One row per booking (booking_code is unique): a retry after FAILED reuses that row.
+        if (payment == null) {
+            payment = new Payment();
+            payment.bookingCode = code;
+            payment.userId = userId;
+        }
         payment.amount = booking.totalAmount();
         payment.provider = gateway.provider();
         payment.txnRef = "PENDING-" + UUID.randomUUID();
         payment.status = "PENDING";
-        payments.save(payment);
+        payment.paidAt = null;
+        try {
+            payment = payments.saveAndFlush(payment);
+        } catch (DataIntegrityViolationException ex) {
+            // Two clicks at once: the other request inserted the row first.
+            throw AppException.conflict("Giao dịch của đơn này đang được xử lý, vui lòng đợi");
+        }
 
         PaymentGateway.Result result = gateway.pay(payment);
         if (!result.success()) {
-            payment.status = "FAILED";
-            payments.save(payment);
+            fail(payment, result.message());
             throw AppException.conflict(result.message());
         }
         payment.txnRef = result.txnRef();
@@ -76,12 +91,17 @@ public class PaymentService {
         try {
             orders.confirm(code, userId, payment.txnRef, payment.provider);
         } catch (RuntimeException ex) {
-            payment.status = "FAILED";
-            payments.save(payment);
-            log.warn("Thanh toan {} nhung xac nhan don that bai: {}", code, ex.getMessage());
+            fail(payment, ex.getMessage());
             throw ex;
         }
         return view(payment);
+    }
+
+    private void fail(Payment payment, String reason) {
+        payment.status = "FAILED";
+        payment.paidAt = null;
+        payments.save(payment);
+        log.warn("Thanh toan don {} that bai: {}", payment.bookingCode, reason);
     }
 
     @Transactional(readOnly = true)

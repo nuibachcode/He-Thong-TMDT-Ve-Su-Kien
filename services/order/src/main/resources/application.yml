@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: order-service
+  # Every RestClient built from the shared builder gives up instead of hanging when a service stalls.
+  http:
+    client:
+      connect-timeout: ${HTTP_CONNECT_TIMEOUT:2s}
+      read-timeout: ${HTTP_READ_TIMEOUT:5s}
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:order_db}
     username: ${DB_USER:tmdt}
