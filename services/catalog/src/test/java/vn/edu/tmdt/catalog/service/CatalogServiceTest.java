@@ -337,6 +337,39 @@ class CatalogServiceTest {
         assertEquals("DELETED", service.deleteTour(ORGANIZER, 6L));
     }
 
+    // ---------- only what can still be booked is listed ----------
+
+    @Test
+    void listingsAndAiFeedHidePastEventsAndDepartures() {
+        Event past = new Event();
+        past.id = 9L;
+        past.title = "Da dien ra";
+        past.status = "PUBLISHED";
+        past.startAt = Instant.now().minus(1, ChronoUnit.DAYS);
+        when(events.findByStatusOrderByStartAtAsc("PUBLISHED")).thenReturn(List.of(event, past));
+        ScheduleDef gone = new ScheduleDef();
+        gone.id = 99L;
+        gone.departureDate = TODAY;
+        gone.price = BigDecimal.ONE;
+        tour.schedules.add(gone);
+        when(tours.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(tour));
+
+        assertEquals(List.of(event.id), service.listEvents(null, null).stream().map(e -> e.id()).toList());
+        var feed = service.publishedContent();
+        assertEquals(List.of(event.id), feed.events().stream().map(e -> e.id()).toList());
+        assertEquals(1, feed.tours().get(0).schedules().size());
+        assertEquals(TODAY.plusDays(10), feed.tours().get(0).schedules().get(0).departureDate());
+    }
+
+    @Test
+    void tourWithOnlyPastDeparturesIsNotListed() {
+        tour.schedules.forEach(schedule -> schedule.departureDate = TODAY.minusDays(1));
+        when(tours.findByStatusOrderByCreatedAtDesc("PUBLISHED")).thenReturn(List.of(tour));
+
+        assertEquals(0, service.listTours(null, null).size());
+        assertEquals(0, service.publishedContent().tours().size());
+    }
+
     // ---------- search ----------
 
     @Test

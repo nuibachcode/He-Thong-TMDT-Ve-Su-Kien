@@ -106,16 +106,18 @@ public class RecommendationService {
             int overlap = overlap(interests, event.tags);
             scored.add(new Scored(new Recommendation("EVENT", event.id, event.title, event.slug,
                     event.venue + " · " + event.city, event.priceFrom, event.coverImageUrl,
-                    reason(interests, overlap, event.tags), "/events/" + event.slug, tags(event.tags)),
-                    overlap * 1000 + event.popularity));
+                    reason(interests, overlap, event.tags, event.bookings), "/events/" + event.slug,
+                    tags(event.tags)),
+                    overlap * 1000 + event.popularity + bookingBonus(event.bookings)));
         }
         for (TourCard tour : tours) {
             int overlap = overlap(interests, tour.tags);
             String subtitle = tour.destination + " · " + tour.durationDays + "N" + tour.durationNights + "Đ";
             scored.add(new Scored(new Recommendation("TOUR", tour.id, tour.title, tour.slug,
                     subtitle, tour.basePrice, tour.coverImageUrl,
-                    reason(interests, overlap, tour.tags), "/tours/" + tour.slug, tags(tour.tags)),
-                    overlap * 1000 + tour.popularity));
+                    reason(interests, overlap, tour.tags, tour.bookings), "/tours/" + tour.slug,
+                    tags(tour.tags)),
+                    overlap * 1000 + tour.popularity + bookingBonus(tour.bookings)));
         }
         return scored.stream()
                 .sorted(Comparator.comparingInt(Scored::score).reversed())
@@ -124,9 +126,17 @@ public class RecommendationService {
                 .toList();
     }
 
-    private String reason(List<String> interests, int overlap, List<String> tags) {
+    /**
+     * Real purchases (order.confirmed messages) raise an item, capped so they reorder items of
+     * similar interest but never beat a better interest match (each match is worth 1000).
+     */
+    static int bookingBonus(long bookings) {
+        return (int) Math.min(bookings * 10, 300);
+    }
+
+    private String reason(List<String> interests, int overlap, List<String> tags, long bookings) {
         if (interests.isEmpty()) {
-            return "Đang được nhiều người quan tâm";
+            return bookings > 0 ? "Đã có " + bookings + " lượt đặt trên TicketGo" : "Đang được nhiều người quan tâm";
         }
         if (overlap > 0) {
             return "Phù hợp sở thích: " + String.join(", ", matched(interests, tags));

@@ -49,6 +49,10 @@ public class RagService {
             "can", "muon", "biet", "hoi", "do", "kia", "rang", "de", "tai", "tu", "den",
             "trong", "ngoai", "cung", "rat", "cach", "ra", "sao");
 
+    /** Folded words that point back to something said earlier in the conversation. */
+    private static final List<String> FOLLOW_UP_MARKERS = List.of(
+            "do", "nay", "kia", "ay", "no", "tren", "vua roi", "thi sao", "con", "the con",
+            "cai do", "tour do", "su kien do", "lich do");
     private static final Pattern MONEY = Pattern.compile("\\d{1,3}(?:\\.\\d{3})+");
     private static final Pattern DATE = Pattern.compile("\\d{1,2}/\\d{1,2}(?:/\\d{4})?");
 
@@ -89,8 +93,8 @@ public class RagService {
         return rateLimiter.check(identity(userId, guestKey))
                 .then(resolveSession(sessionId, userId, guestKey))
                 .flatMap(session -> chat.addMessage(session.id(), "USER", question, null, null, 0, false, false)
-                        .then(chat.recent(session.id(), 8).collectList())
-                        .flatMap(history -> compute(question, history))
+                        .then(chat.recent(session.id(), 9).collectList())
+                        .flatMap(history -> compute(question, previousTurns(history, question)))
                         .flatMap(computed -> saveAnswer(session, question, computed, start)));
     }
 
@@ -107,9 +111,26 @@ public class RagService {
         return chat.addFeedback(messageId, userId, rating, comment);
     }
 
+    /** The conversation before this question: the question itself was just stored as the last row. */
+    static List<ChatMessageRow> previousTurns(List<ChatMessageRow> recent, String question) {
+        if (recent.isEmpty()) {
+            return recent;
+        }
+        ChatMessageRow last = recent.get(recent.size() - 1);
+        if ("USER".equals(last.role()) && question.equals(last.content())) {
+            return recent.subList(0, recent.size() - 1);
+        }
+        return recent;
+    }
+
     private Mono<Computed> compute(String question, List<ChatMessageRow> history) {
         String llmProvider = llmProvider();
         String embeddingProvider = embedding.providerName();
+        if (!history.isEmpty()) {
+            // A follow-up depends on its conversation, so an answer cached for the same words
+            // in another conversation could be about something else entirely.
+            return retrieve(question, history, llmProvider, embeddingProvider);
+        }
 
         return answerCache.get(TextNormalizer.fold(question), embeddingProvider + ":" + llmProvider)
                 .map(cached -> new Computed(cached.answer(), cached.citations(),
@@ -131,13 +152,14 @@ public class RagService {
         double threshold = "gemini".equals(embeddingProvider)
                 ? properties.rag().geminiThreshold() : properties.rag().lexicalThreshold();
 
-        return embedding.embed(question)
+        return searchQuery(question, history, llmProvider).flatMap(query -> embedding.embed(query)
                 .flatMapMany(vector -> knowledge.search(embeddingProvider, vector, threshold,
                         properties.rag().topK()))
                 .collectList()
-                .map(hits -> "lexical".equals(embeddingProvider) ? lexicalFilter(hits, question) : hits)
+                .map(hits -> "lexical".equals(embeddingProvider) ? lexicalFilter(hits, query) : hits)
                 .flatMap(hits -> {
-                    log.info("RAG q='{}' embedding={} hits={}", question, embeddingProvider, hits.size());
+                    log.info("RAG q='{}' search='{}' embedding={} hits={}", question, query,
+                            embeddingProvider, hits.size());
                     if (hits.isEmpty()) {
                         return Mono.just(refusal(llmProvider));
                     }
@@ -146,10 +168,52 @@ public class RagService {
                                     hit.url(), Math.round(hit.score() * 1000) / 1000.0))
                             .toList();
                     String prompt = PromptBuilder.build(question, hits, history);
-                    return generate(question, hits, prompt, llmProvider)
+                    return generate(query, hits, prompt, llmProvider)
                             .map(answer -> new Computed(answer.answer(), citations,
                                     answer.refused(), answer.fallback(), llmProvider, false));
+                }));
+    }
+
+    /**
+     * What to search the knowledge base for. "Tour đó giá bao nhiêu?" alone matches nothing useful,
+     * so a follow-up is first turned into a standalone question using the conversation.
+     */
+    Mono<String> searchQuery(String question, List<ChatMessageRow> history, String llmProvider) {
+        if (history.isEmpty() || !looksLikeFollowUp(question)) {
+            return Mono.just(question);
+        }
+        String fallback = withPreviousQuestion(question, history);
+        if (!"gemini".equals(llmProvider)) {
+            return Mono.just(fallback);
+        }
+        return geminiLlm.generate(PromptBuilder.REWRITE_SYSTEM, PromptBuilder.rewrite(question, history))
+                .map(rewritten -> rewritten.lines().findFirst().orElse("").trim())
+                .filter(rewritten -> !rewritten.isBlank() && rewritten.length() <= 300)
+                .defaultIfEmpty(fallback)
+                .onErrorResume(error -> {
+                    log.warn("Khong viet lai duoc cau hoi noi tiep: {}", error.getMessage());
+                    return Mono.just(fallback);
                 });
+    }
+
+    /** Short questions or ones pointing back ("đó", "này", "còn ... thì sao") need the conversation. */
+    static boolean looksLikeFollowUp(String question) {
+        List<String> tokens = TextNormalizer.tokens(question);
+        if (tokens.size() <= 4) {
+            return true;
+        }
+        String folded = " " + String.join(" ", tokens) + " ";
+        return FOLLOW_UP_MARKERS.stream().anyMatch(marker -> folded.contains(" " + marker + " "));
+    }
+
+    private static String withPreviousQuestion(String question, List<ChatMessageRow> history) {
+        for (int i = history.size() - 1; i >= 0; i--) {
+            ChatMessageRow row = history.get(i);
+            if ("USER".equals(row.role())) {
+                return row.content() + " " + question;
+            }
+        }
+        return question;
     }
 
     private Mono<Generated> generate(String question, List<KnowledgeHit> hits, String prompt,
@@ -158,11 +222,15 @@ public class RagService {
             String answer = extractive.answer(hits, question);
             return Mono.just(new Generated(answer, false, false));
         }
-        return geminiLlm.generate(PromptBuilder.SYSTEM, prompt)
-                .map(answer -> {
+        return geminiLlm.generateWithModel(PromptBuilder.SYSTEM, prompt)
+                .map(reply -> {
+                    String answer = reply.text();
                     if (answer == null || answer.isBlank() || !numbersGrounded(answer, hits)) {
+                        log.warn("Gemini {} tra loi rong hoac co so lieu khong co trong nguon, dung extractive",
+                                reply.model());
                         return new Generated(extractive.answer(hits, question), true, false);
                     }
+                    log.info("Gemini tra loi bang model {}", reply.model());
                     return new Generated(answer, false, containsRefusal(answer));
                 })
                 .onErrorResume(error -> {

@@ -49,7 +49,8 @@ public class CatalogClient {
     public record Content(List<EventItem> events, List<TourItem> tours) {
     }
 
-    public record TicketItem(String name, BigDecimal price) {
+    /** id is the ticket type id that orders refer to. */
+    public record TicketItem(String name, BigDecimal price, Long id) {
     }
 
     public record EventItem(Long id, String title, String slug, String category, String description,
@@ -57,7 +58,8 @@ public class CatalogClient {
                             BigDecimal minPrice, String coverImageUrl, List<TicketItem> tickets) {
     }
 
-    public record ScheduleItem(LocalDate departureDate, LocalDate returnDate, BigDecimal price) {
+    /** id is the schedule id that orders refer to. */
+    public record ScheduleItem(LocalDate departureDate, LocalDate returnDate, BigDecimal price, Long id) {
     }
 
     public record TourItem(Long id, String title, String slug, String destination, String departureCity,

@@ -26,6 +26,7 @@ import vn.edu.tmdt.ai.common.ApiException;
 import vn.edu.tmdt.ai.config.AiProperties;
 import vn.edu.tmdt.ai.domain.Answer;
 import vn.edu.tmdt.ai.domain.ChatSessionRow;
+import vn.edu.tmdt.ai.domain.ChatMessageRow;
 import vn.edu.tmdt.ai.domain.Citation;
 import vn.edu.tmdt.ai.domain.KnowledgeHit;
 import vn.edu.tmdt.ai.ingest.CatalogClient;
@@ -90,9 +91,9 @@ class RagServiceTest {
     void answersRefundQuestionFromPolicy() {
         Answer answer = demo("Huỷ tour trước 5 ngày có được hoàn tiền không?");
 
-        assertThat(answer.answer()).contains("3 đến 6 ngày").contains("50%");
+        assertThat(answer.answer()).contains("trước ngày khởi hành").doesNotContain("50%");
         assertThat(answer.citations()).extracting(Citation::title)
-                .contains("Chính sách hoàn và hủy vé, tour");
+                .contains("Chính sách hủy đơn vé sự kiện và tour");
     }
 
     @Test
@@ -168,7 +169,7 @@ class RagServiceTest {
     private static DescriptionService descriptions(RateLimiter limiter, boolean useGemini,
                                                    GeminiLlmProvider gemini) {
         AiProperties properties = new AiProperties(useGemini ? "gemini" : "mock", 768,
-                new AiProperties.Gemini("test-key", "model", "model"), null, null, null);
+                new AiProperties.Gemini("test-key", "model", "model", null, null), null, null, null);
         return new DescriptionService(properties, gemini, limiter);
     }
 
@@ -223,7 +224,7 @@ class RagServiceTest {
         when(chat.addMessage(any(), anyString(), anyString(), any(), any(), any(),
                 org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(Mono.just(1L));
-        when(chat.recent(1L, 8)).thenReturn(Flux.empty());
+        when(chat.recent(1L, 9)).thenReturn(Flux.empty());
         when(chat.touchSession(1L)).thenReturn(Mono.empty());
         RateLimiter limiter = mock(RateLimiter.class, call -> Mono.empty());
 
@@ -293,7 +294,7 @@ class RagServiceTest {
         Instant start = Instant.now().plus(30, ChronoUnit.DAYS);
         return new CatalogClient.EventItem(id, title, slug, category, description, venue, address, city, start,
                 start, BigDecimal.valueOf(price), null,
-                List.of(new CatalogClient.TicketItem("Standard", BigDecimal.valueOf(price))));
+                List.of(new CatalogClient.TicketItem("Standard", BigDecimal.valueOf(price), id * 10)));
     }
 
     private static CatalogClient.TourItem tour(Long id, String slug, String title, String destination,
@@ -308,7 +309,7 @@ class RagServiceTest {
                 List.of("Khám phá điểm nổi bật", "Ẩm thực địa phương", "Hướng dẫn viên suốt tuyến"),
                 List.of("Khách sạn", "Ăn sáng", "Xe đưa đón", "Vé tham quan"), excluded,
                 List.of(new CatalogClient.ScheduleItem(departure, departure.plusDays(days - 1),
-                        BigDecimal.valueOf(price))));
+                        BigDecimal.valueOf(price), id * 100)));
     }
 
     private void session(Long userId, String guestKey) {
@@ -320,5 +321,27 @@ class RagServiceTest {
         assertThatThrownBy(() -> rag.history(1L, userId, guestKey).block())
                 .isInstanceOfSatisfying(ApiException.class,
                         error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    // ---------- follow-up questions ----------
+
+    @Test
+    void recognisesFollowUpQuestions() {
+        assertThat(RagService.looksLikeFollowUp("Còn vé sự kiện thì sao?")).isTrue();
+        assertThat(RagService.looksLikeFollowUp("Tour đó giá bao nhiêu?")).isTrue();
+        assertThat(RagService.looksLikeFollowUp("Giá bao nhiêu?")).isTrue();
+        assertThat(RagService.looksLikeFollowUp("Tour Phú Quốc có bao gồm vé máy bay không?")).isFalse();
+    }
+
+    @Test
+    void dropsTheJustStoredQuestionFromHistory() {
+        ChatMessageRow earlier = new ChatMessageRow(1L, 1L, "USER", "Tour Phú Quốc có gì?", null, null, 0,
+                false, false, null);
+        ChatMessageRow current = new ChatMessageRow(2L, 1L, "USER", "Giá bao nhiêu?", null, null, 0,
+                false, false, null);
+
+        assertThat(RagService.previousTurns(List.of(earlier, current), "Giá bao nhiêu?"))
+                .containsExactly(earlier);
+        assertThat(RagService.previousTurns(List.of(current), "Giá bao nhiêu?")).isEmpty();
     }
 }

@@ -157,11 +157,16 @@ public class IngestService {
         Set<Long> eventIds = events.stream().map(card -> card.id).collect(Collectors.toSet());
         Set<Long> tourIds = tours.stream().map(card -> card.id).collect(Collectors.toSet());
 
+        // Booking counters come from order messages, not from the catalog: carry them over.
         // Save first, then drop the stale ones, so recommendation never sees an empty collection.
-        return eventCards.saveAll(events)
+        return eventCards.findAll().collectMap(card -> card.id, card -> card.bookings)
+                .doOnNext(previous -> events.forEach(card -> card.bookings = previous.getOrDefault(card.id, 0L)))
+                .thenMany(Mono.defer(() -> tourCards.findAll().collectMap(card -> card.id, card -> card.bookings)))
+                .doOnNext(previous -> tours.forEach(card -> card.bookings = previous.getOrDefault(card.id, 0L)))
+                .thenMany(Flux.defer(() -> eventCards.saveAll(events)))
                 .thenMany(eventCards.findAll().filter(card -> !eventIds.contains(card.id)))
                 .concatMap(eventCards::delete)
-                .thenMany(tourCards.saveAll(tours))
+                .thenMany(Flux.defer(() -> tourCards.saveAll(tours)))
                 .thenMany(tourCards.findAll().filter(card -> !tourIds.contains(card.id)))
                 .concatMap(tourCards::delete)
                 .then()
@@ -185,6 +190,10 @@ public class IngestService {
         card.coverImageUrl = value.coverImageUrl();
         card.tags = eventTags(value, seed);
         card.popularity = seed == null ? DEFAULT_POPULARITY : seed.popularity();
+        card.refIds = value.tickets() == null ? List.of() : value.tickets().stream()
+                .map(CatalogClient.TicketItem::id)
+                .filter(Objects::nonNull)
+                .toList();
         return card;
     }
 
@@ -201,6 +210,10 @@ public class IngestService {
         card.coverImageUrl = value.coverImageUrl();
         card.tags = tourTags(value, seed);
         card.popularity = seed == null ? DEFAULT_POPULARITY : seed.popularity();
+        card.refIds = schedules(value).stream()
+                .map(CatalogClient.ScheduleItem::id)
+                .filter(Objects::nonNull)
+                .toList();
         card.departureDates = schedules(value).stream()
                 .map(CatalogClient.ScheduleItem::departureDate)
                 .filter(Objects::nonNull)

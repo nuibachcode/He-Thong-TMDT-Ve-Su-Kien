@@ -35,7 +35,8 @@ Database mới tính ngày tương đối từ lúc seed. `docker compose down -
 Mở Trợ lý AI, hỏi lần lượt:
 
 1. “Huỷ tour trước 5 ngày có được hoàn tiền không?”
-   - Kỳ vọng: nêu mốc 3–6 ngày hoàn 50%, trích dẫn “Chính sách hoàn và hủy vé, tour”.
+   - Kỳ vọng: tour hủy được trước ngày khởi hành; bản demo thanh toán mô phỏng nên không hoàn tiền thật; trích dẫn “Chính sách hủy đơn vé sự kiện và tour”.
+   - Hỏi tiếp “Còn vé sự kiện thì sao?” để thấy AI hiểu câu hỏi nối tiếp.
 2. “Tour Phú Quốc có bao gồm vé máy bay không?”
    - Kỳ vọng: trả lời “không bao gồm”, citation mở đúng tour.
 3. “Tour Đà Lạt 3 ngày và 4 ngày khác nhau thế nào?”

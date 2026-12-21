@@ -13,6 +13,7 @@ public class RabbitConfig {
 
     public static final String EXCHANGE = "ticketgo.events";
     public static final String AI_QUEUE = "ai.catalog.changed";
+    public static final String ORDER_QUEUE = "ai.order.confirmed";
 
     @Bean
     public TopicExchange ticketgoExchange() {
@@ -27,5 +28,15 @@ public class RabbitConfig {
     @Bean
     public Binding aiCatalogBinding(Queue aiCatalogQueue, TopicExchange ticketgoExchange) {
         return BindingBuilder.bind(aiCatalogQueue).to(ticketgoExchange).with("catalog.#");
+    }
+
+    @Bean
+    public Queue aiOrderQueue() {
+        return QueueBuilder.durable(ORDER_QUEUE).build();
+    }
+
+    @Bean
+    public Binding aiOrderBinding(Queue aiOrderQueue, TopicExchange ticketgoExchange) {
+        return BindingBuilder.bind(aiOrderQueue).to(ticketgoExchange).with("order.confirmed");
     }
 }

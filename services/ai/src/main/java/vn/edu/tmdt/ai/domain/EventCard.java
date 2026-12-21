@@ -21,4 +21,8 @@ public class EventCard {
     public String coverImageUrl;
     public List<String> tags = new ArrayList<>();
     public int popularity;
+    /** Ticket type ids, used to match confirmed orders to this event. */
+    public List<Long> refIds = new ArrayList<>();
+    /** Tickets sold through confirmed orders, counted from order.confirmed messages. */
+    public long bookings;
 }

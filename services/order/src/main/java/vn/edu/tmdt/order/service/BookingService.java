@@ -7,12 +7,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -38,6 +41,7 @@ public class BookingService {
     private static final int HOLD_MINUTES = 10;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final Random RANDOM = new Random();
+    private static final ObjectMapper JSON = new ObjectMapper();
     // Largest value the numeric(12,2) money columns can hold.
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
 
@@ -245,7 +249,7 @@ public class BookingService {
             throw AppException.conflict("Mã giảm giá đã hết lượt sử dụng");
         }
         inventory.confirm(code);
-        publish("order.confirmed", code + "|" + (txnRef == null ? "" : txnRef) + "|" + (provider == null ? "MOCK" : provider));
+        publish("order.confirmed", confirmedMessage(booking, txnRef, provider));
         notifications.sendBookingConfirmation(booking.getContactEmail(), code, booking.getPrice().totalAmount(), provider);
         log.info("Don {} da thanh toan qua {}", code, provider);
         return internalView(booking);
@@ -400,6 +404,23 @@ public class BookingService {
             sb.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
         }
         return sb.toString();
+    }
+
+    /** JSON read by the AI service to count purchases; lists what was bought, not who bought it. */
+    static String confirmedMessage(Booking booking, String txnRef, String provider) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", booking.getCode());
+        body.put("bookingType", booking.getBookingType());
+        body.put("txnRef", txnRef == null ? "" : txnRef);
+        body.put("provider", provider == null ? "MOCK" : provider);
+        body.put("items", booking.getItems().stream()
+                .map(item -> Map.of("refId", item.getRefId(), "quantity", item.getQuantity()))
+                .toList());
+        try {
+            return JSON.writeValueAsString(body);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Khong tao duoc thong diep order.confirmed", ex);
+        }
     }
 
     private void publish(String routingKey, String payload) {

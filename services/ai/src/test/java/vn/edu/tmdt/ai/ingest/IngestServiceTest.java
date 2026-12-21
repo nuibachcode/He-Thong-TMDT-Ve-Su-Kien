@@ -107,6 +107,18 @@ class IngestServiceTest {
     }
 
     @Test
+    void cardsKnowTheirScheduleIdsAndKeepBookingCountsAcrossReindex() {
+        content(List.of(), List.of(tour(1L, "tour-a", "Tour A", 10)));
+        ingest.reindexAll().block();
+        assertThat(storedTours.get(1L).refIds).containsExactly(100L);
+
+        storedTours.get(1L).bookings = 7;
+        ingest.reindexAll().block();
+
+        assertThat(storedTours.get(1L).bookings).isEqualTo(7);
+    }
+
+    @Test
     void replacesCardsSoHiddenContentDisappears() {
         content(List.of(event(1L, "dem-nhac", "Đêm nhạc", 10)), List.of(tour(1L, "tour-a", "Tour A", 10),
                 tour(2L, "tour-b", "Tour B", 10)));
@@ -210,6 +222,6 @@ class IngestServiceTest {
     private static CatalogClient.TourItem tour(Long id, String slug, String title, int daysAhead) {
         return new CatalogClient.TourItem(id, title, slug, "Nơi đến", "Hà Nội", 3, 2, BigDecimal.TEN, null,
                 "Mô tả", List.of(), List.of(), List.of(), List.of(new CatalogClient.ScheduleItem(
-                        TODAY.plusDays(daysAhead), TODAY.plusDays(daysAhead + 2), BigDecimal.TEN)));
+                        TODAY.plusDays(daysAhead), TODAY.plusDays(daysAhead + 2), BigDecimal.TEN, id * 100)));
     }
 }

@@ -100,7 +100,7 @@ public class CatalogService {
                            Instant startsAt) {
     }
 
-    public record PublishedTicket(String name, BigDecimal price) {
+    public record PublishedTicket(String name, BigDecimal price, Long id) {
     }
 
     public record PublishedEvent(Long id, String title, String slug, String category, String description,
@@ -108,7 +108,7 @@ public class CatalogService {
                                  BigDecimal minPrice, String coverImageUrl, List<PublishedTicket> tickets) {
     }
 
-    public record PublishedSchedule(LocalDate departureDate, LocalDate returnDate, BigDecimal price) {
+    public record PublishedSchedule(LocalDate departureDate, LocalDate returnDate, BigDecimal price, Long id) {
     }
 
     public record PublishedTour(Long id, String title, String slug, String destination, String departureCity,
@@ -141,7 +141,9 @@ public class CatalogService {
     public List<EventCard> listEvents(String q, String category) {
         String needle = q == null ? "" : q.trim().toLowerCase();
         String cat = category == null ? "" : category.trim().toLowerCase();
+        Instant now = Instant.now();
         return events.findByStatusOrderByStartAtAsc("PUBLISHED").stream()
+                .filter(event -> onSale(event, now))
                 .filter(event -> needle.isBlank() || event.title.toLowerCase().contains(needle))
                 .filter(event -> cat.isBlank() || cat.equalsIgnoreCase(event.category))
                 .map(this::eventCard)
@@ -167,7 +169,9 @@ public class CatalogService {
     public List<TourCard> listTours(String q, String destination) {
         String needle = q == null ? "" : q.trim().toLowerCase();
         String dest = destination == null ? "" : destination.trim().toLowerCase();
+        Instant now = Instant.now();
         return tours.findByStatusOrderByCreatedAtDesc("PUBLISHED").stream()
+                .filter(tour -> !upcomingSchedules(tour, now).isEmpty())
                 .filter(tour -> needle.isBlank() || tour.title.toLowerCase().contains(needle)
                         || (tour.destination != null && tour.destination.toLowerCase().contains(needle)))
                 .filter(tour -> dest.isBlank() || tour.destination.toLowerCase().contains(dest))
@@ -182,7 +186,7 @@ public class CatalogService {
         ensureTourStock(tour);
         Map<Long, Integer> remaining = inventory.remaining("SCHEDULE",
                 tour.schedules.stream().map(s -> s.id).toList());
-        List<ScheduleView> schedules = tour.schedules.stream()
+        List<ScheduleView> schedules = upcomingSchedules(tour, Instant.now()).stream()
                 .map(schedule -> new ScheduleView(schedule.id, schedule.departureDate, schedule.returnDate,
                         schedule.price, remaining.getOrDefault(schedule.id, schedule.seatsTotal)))
                 .toList();
@@ -560,21 +564,24 @@ public class CatalogService {
 
     /** Full snapshot of what is on sale, used by the AI service to rebuild its index. */
     public PublishedContent publishedContent() {
+        Instant now = Instant.now();
         List<PublishedEvent> publishedEvents = events.findByStatusOrderByStartAtAsc("PUBLISHED").stream()
+                .filter(event -> onSale(event, now))
                 .map(event -> new PublishedEvent(event.id, event.title, event.slug, event.category,
                         event.description, event.venueName, event.address, event.city, event.startAt,
                         event.endAt, event.minPrice(), event.coverImageUrl,
                         event.ticketTypes.stream()
-                                .map(ticket -> new PublishedTicket(ticket.name, ticket.price))
+                                .map(ticket -> new PublishedTicket(ticket.name, ticket.price, ticket.id))
                                 .toList()))
                 .toList();
         List<PublishedTour> publishedTours = tours.findByStatusOrderByCreatedAtDesc("PUBLISHED").stream()
+                .filter(tour -> !upcomingSchedules(tour, now).isEmpty())
                 .map(tour -> new PublishedTour(tour.id, tour.title, tour.slug, tour.destination,
                         tour.departureCity, tour.durationDays, tour.durationNights, tour.basePrice,
                         tour.coverImageUrl, tour.description, tour.highlights, tour.included, tour.excluded,
-                        tour.schedules.stream()
+                        upcomingSchedules(tour, now).stream()
                                 .map(schedule -> new PublishedSchedule(schedule.departureDate,
-                                        schedule.returnDate, schedule.price))
+                                        schedule.returnDate, schedule.price, schedule.id))
                                 .toList()))
                 .toList();
         return new PublishedContent(publishedEvents, publishedTours);
@@ -836,6 +843,19 @@ public class CatalogService {
         } catch (RuntimeException ex) {
             log.warn("Khong gui duoc su kien catalog: {}", ex.getMessage());
         }
+    }
+
+    /** An event is on sale until it starts, the same rule booking applies. */
+    static boolean onSale(Event event, Instant now) {
+        return event.startAt == null || now.isBefore(event.startAt);
+    }
+
+    /** Departures that can still be booked: a schedule closes at 00:00 (Vietnam) of its departure day. */
+    static List<ScheduleDef> upcomingSchedules(Tour tour, Instant now) {
+        return tour.schedules.stream()
+                .filter(schedule -> schedule.departureDate != null
+                        && now.isBefore(startOfDay(schedule.departureDate)))
+                .toList();
     }
 
     private static Instant startOfDay(LocalDate date) {

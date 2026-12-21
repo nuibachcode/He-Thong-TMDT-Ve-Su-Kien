@@ -14,7 +14,7 @@ public record AiProperties(
     public AiProperties {
         provider = provider == null || provider.isBlank() ? "mock" : provider.toLowerCase();
         embeddingDimension = embeddingDimension == null ? 768 : embeddingDimension;
-        gemini = gemini == null ? new Gemini(null, null, null) : gemini;
+        gemini = gemini == null ? new Gemini(null, null, null, null, null) : gemini;
         rag = rag == null ? new Rag(5, 0.55, 0.12, 800) : rag;
         cache = cache == null ? new Cache(true, 900) : cache;
         rateLimit = rateLimit == null ? new RateLimit(true, 20) : rateLimit;
@@ -25,7 +25,33 @@ public record AiProperties(
                 && gemini.apiKey() != null && !gemini.apiKey().isBlank();
     }
 
-    public record Gemini(String apiKey, String chatModel, String embeddingModel) {
+    /**
+     * chatModel is tried first; fallbackModels (comma separated) are tried in order when it is
+     * overloaded, out of quota or too slow. Each attempt waits at most attemptTimeoutSeconds.
+     */
+    public record Gemini(String apiKey, String chatModel, String embeddingModel, String fallbackModels,
+                         Integer attemptTimeoutSeconds) {
+
+        public Gemini {
+            attemptTimeoutSeconds = attemptTimeoutSeconds == null || attemptTimeoutSeconds <= 0
+                    ? 15 : attemptTimeoutSeconds;
+        }
+
+        /** The primary model followed by the fallbacks, without blanks or duplicates. */
+        public java.util.List<String> chatModels() {
+            java.util.LinkedHashSet<String> models = new java.util.LinkedHashSet<>();
+            if (chatModel != null && !chatModel.isBlank()) {
+                models.add(chatModel.trim());
+            }
+            if (fallbackModels != null) {
+                for (String model : fallbackModels.split(",")) {
+                    if (!model.isBlank()) {
+                        models.add(model.trim());
+                    }
+                }
+            }
+            return java.util.List.copyOf(models);
+        }
     }
 
     public record Rag(Integer topK, Double geminiThreshold, Double lexicalThreshold, Integer maxOutputTokens) {

@@ -81,7 +81,7 @@ Xem [thiết kế DDD, UML và đối chiếu quy tắc nghiệp vụ](docs/09-k
 
 ## 3. AI/RAG
 
-- Dữ liệu mẫu: Catalog seed 4 sự kiện và 5 tour vào database trống; AI service đi kèm 4 tài liệu chính sách (hoàn/hủy, thanh toán, vé QR, trẻ em/hành lý).
+- Dữ liệu mẫu: Catalog seed 4 sự kiện và 5 tour vào database trống; AI service đi kèm 4 tài liệu chính sách (hủy đơn, thanh toán, vé QR, trẻ em/hành lý).
 - Ngày diễn ra và khởi hành mẫu được tính tương đối từ lúc seed, chỉ áp dụng cho database mới. Volume cũ vẫn giữ ngày cố định cũ; `docker compose down -v` tạo lại dữ liệu mẫu nhưng **xoá toàn bộ dữ liệu**.
 - Nguồn lập chỉ mục: sự kiện/tour đang công bố lấy từ Catalog (`GET /internal/content/published`) và chính sách từ file seed. AI lập lại chỉ mục khi khởi động, khi Catalog báo thay đổi hoặc khi admin gọi reindex.
 - Pipeline: ingest → chunk 1.400 ký tự → embedding → pgvector top-k → prompt + guardrail → trả lời kèm citation.

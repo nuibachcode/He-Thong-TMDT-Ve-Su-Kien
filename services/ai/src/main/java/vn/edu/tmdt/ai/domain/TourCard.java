@@ -20,6 +20,10 @@ public class TourCard {
     public String coverImageUrl;
     public List<String> tags = new ArrayList<>();
     public int popularity;
+    /** Schedule ids, used to match confirmed orders to this tour. */
+    public List<Long> refIds = new ArrayList<>();
+    /** Seats sold through confirmed orders, counted from order.confirmed messages. */
+    public long bookings;
     /** ISO dates (yyyy-MM-dd), kept as text so MongoDB never shifts them across time zones. */
     public List<String> departureDates = new ArrayList<>();
 }

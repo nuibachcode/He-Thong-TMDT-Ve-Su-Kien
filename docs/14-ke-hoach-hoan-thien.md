@@ -1,0 +1,93 @@
+# Kế hoạch hoàn thiện TicketGo trước khi nộp
+
+Hạn nộp: **17h ngày 24/12/2026**, file `Nhóm-lan2.rar` nộp theo link cũ. Bản cứng nộp vào hôm thi, trước giờ thi.
+
+Đánh dấu `[x]` khi xong. Mỗi mục ghi rõ cách kiểm tra để không bỏ sót.
+
+## 0. Yêu cầu của thầy (tóm tắt tin nhắn)
+
+| # | Yêu cầu | Mục trong kế hoạch |
+|---|---|---|
+| Y1 | Nộp đủ: code, CSDL, báo cáo .doc và .pdf, file phân tích thiết kế hệ thống, hướng dẫn cài đặt và chạy | 5 |
+| Y2 | AI và RAG bắt buộc dùng thật với web; nắm bản chất 2 công cụ; chỉ rõ dùng vào việc gì trong dự án | 1, 4.3 |
+| Y3 | Khi thi phải chạy được, cập nhật tự động cùng công cụ giám sát, tự thiết kế kịch bản cập nhật trước | 3 |
+| Y4 | Báo cáo rõ ràng: (1) yêu cầu chức năng, phi chức năng; (2) phân tích thiết kế microservice Spring Boot + API Gateway, kết hợp nhiều cơ chế truyền thông; (3) chạy mô phỏng và kết quả; (4) hình ảnh kết quả chạy microservice | 4 |
+| ? | Ý (4) trong tin nhắn gõ lỗi ("đính hình quả trâm hình thoi"); hiểu là "đính kèm hình ảnh kết quả". **Cần hỏi lại thầy** | 4.5 |
+
+## 1. AI / RAG (ưu tiên cao nhất)
+
+Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model chat `gemini-3.5-flash` trả 503 ở mọi lần thử, nên luôn rơi về trả lời trích xuất.
+
+**Kết quả 21/12 (nhánh `feature/hoan-thien`):** chat trả lời bằng Gemini thật (`fallback=false`), model chính quá tải thì tự chuyển `gemini-3.5-flash-lite`; câu nối tiếp được viết lại đúng; mua tour xong gợi ý hiện "Đã có 3 lượt đặt". 111 test Java đạt, 2 smoke test đạt.
+
+- [x] 1.1 Tìm model chat Gemini dùng được với key hiện tại; cấu hình model chính + model dự phòng, retry khi 503/429.
+- [x] 1.2 Chat trả lời bằng Gemini thật, có trích nguồn; chỉ dùng trích xuất khi Gemini lỗi hẳn. Kiểm tra: `provider=gemini`, `fallback=false`.
+- [x] 1.3 Sửa `services/ai/src/main/resources/seed/policies.json` cho khớp hệ thống (không có MoMo; huỷ đơn không hoàn tiền thật; thanh toán là mô phỏng).
+- [x] 1.4 Cache câu trả lời phải tính cả ngữ cảnh hội thoại (không trả nhầm câu của người khác khi hỏi nối tiếp).
+- [x] 1.5 Câu hỏi nối tiếp ("tour đó giá bao nhiêu?") hiểu được ngữ cảnh: viết lại câu hỏi dựa trên lịch sử trước khi tìm kiếm.
+- [x] 1.6 AI nhận sự kiện `order.confirmed` qua RabbitMQ để tăng độ phổ biến cho gợi ý (cơ chế truyền thông bất đồng bộ thật).
+- [ ] 1.7 Bộ 20 câu hỏi chuẩn để kiểm tra AI (đúng nguồn, từ chối ngoài phạm vi, không bịa số); ghi kết quả vào báo cáo.
+- [x] 1.8 Tài liệu giải thích bản chất RAG cho nhóm học để trả lời thầy: `docs/15-ai-rag-hoat-dong-the-nao.md`. **Nui đọc và hỏi lại chỗ chưa hiểu.**
+
+## 2. Sửa lỗi code
+
+- [x] 2.1 Danh sách sự kiện/tour ẩn sự kiện đã diễn ra và tour không còn lịch khởi hành.
+- [ ] 2.2 Nội dung bị `REJECTED` sửa xong được gửi duyệt lại (về `PENDING`); sửa cả test `rejectedEventStaysRejectedAfterEdit`.
+- [ ] 2.3 Payment lưu được giao dịch `FAILED` (không bị rollback); thanh toán lại sau khi `FAILED` không báo thành công.
+- [ ] 2.4 Doanh thu nhà tổ chức trừ phần giảm giá voucher, khớp với doanh thu admin.
+- [ ] 2.5 Đặt timeout cho mọi lời gọi giữa service (order, payment, catalog, ai).
+- [ ] 2.6 Gateway trả 503 tiếng Việt khi service phía sau ngừng (thay lỗi 500 mặc định).
+- [ ] 2.7 Ảnh bìa khớp nội dung sự kiện/tour.
+- [ ] 2.8 Dữ liệu mẫu có ngày trong tương lai. Đã reset volume ngày 21/12, nhưng sau đó `smoke-booking.ps1` đã tạo thêm sự kiện, voucher và đơn thử. **Reset lần cuối (`docker compose down -v`) trước khi xuất CSDL ở mục 5.2 và trước hôm thi.**
+- [ ] 2.9 (Nếu kịp) Mỗi vé một mã QR riêng thay vì một QR cho nhiều vé; ký HMAC cho QR.
+- [ ] 2.10 (Nếu kịp) Bỏ `findAll()` trong catalog khi đặt vé; truy vấn theo ID.
+- [x] 2.12 Gateway và AI chỉ lưu DNS tối đa 5 giây (`DnsConfig`). Trước đó, container vừa tạo lại có IP mới nhưng Gateway vẫn gọi IP cũ tới 10 phút, làm hỏng kịch bản cập nhật tự động.
+- [ ] 2.13 Gateway trả 500 trong lúc service phía sau đang khởi động (gặp khi build lại). Gộp với 2.6: trả 503 tiếng Việt, cân nhắc retry 1 lần cho request GET.
+- [ ] 2.11 Chạy lại toàn bộ test (`mvn test` 7 service, `npm run build`, `npm run lint`) và 2 script smoke.
+
+## 3. Giám sát và cập nhật tự động (bắt buộc khi thi)
+
+- [ ] 3.1 Mỗi service xuất metrics Prometheus (`/actuator/prometheus`).
+- [ ] 3.2 Thêm Prometheus + Grafana vào `docker-compose.yml`; dashboard dựng sẵn: service sống/chết, số request, độ trễ, tỉ lệ lỗi, số đơn, số câu hỏi AI, tỉ lệ fallback AI.
+- [ ] 3.3 CI: GitHub Actions chạy test mỗi lần push.
+- [ ] 3.4 CD: tự build và khởi động lại service thay đổi trên máy demo (cách làm theo lựa chọn ở mục 6).
+- [ ] 3.5 Kịch bản cập nhật soạn trước (`docs/16-kich-ban-cap-nhat.md`): mở Grafana → sửa thay đổi nhỏ nhìn thấy được → push → CI test → service tự cập nhật → Grafana thấy service khởi động lại, các service khác vẫn chạy → chạy smoke test.
+- [ ] 3.0 Giải thích cho Nui "cập nhật tự động" là gì (CI/CD, runner, khởi động lại từng service) trước khi làm 3.3–3.4.
+- [ ] 3.6 Diễn tập kịch bản ít nhất 2 lần trên máy sẽ dùng khi thi; ghi thời gian từng bước.
+
+## 4. Báo cáo
+
+- [ ] 4.1 Cập nhật số liệu theo code mới nhất (95+ test, không còn "14 bài"); bỏ các câu đã sai (điều kiện huỷ đơn đã có).
+- [ ] 4.2 Chương yêu cầu: bảng yêu cầu chức năng theo tác nhân; bảng yêu cầu phi chức năng có cách đo.
+- [ ] 4.3 Chương AI/RAG: bản chất embedding, vector search (pgvector), prompt có ngữ cảnh, chống bịa, trích nguồn; dùng vào 3 việc (chat tư vấn, gợi ý, viết mô tả tour); kết quả 20 câu hỏi chuẩn.
+- [ ] 4.4 Chương thiết kế: microservice Spring Boot + API Gateway; các cơ chế truyền thông (REST đồng bộ, RabbitMQ bất đồng bộ, JWT qua gateway); giám sát và CI/CD.
+- [ ] 4.5 Chương chạy mô phỏng: ảnh chụp thật giao diện, Grafana, RabbitMQ, `docker compose ps`, kết quả test và smoke test.
+- [ ] 4.6 Xuất PDF từ bản .docx cuối cùng.
+- [ ] 4.7 In bản cứng cho hôm thi.
+
+## 5. Đóng gói nộp `Nhóm-lan2.rar`
+
+- [ ] 5.1 `code/`: mã nguồn sạch, **không có `.env`** (chứa key Gemini), không có `node_modules`, `target`, `.claude`.
+- [ ] 5.2 `database/`: dump PostgreSQL (5 database) và MongoDB (`catalog`, `ai`), kèm hướng dẫn khôi phục.
+- [ ] 5.3 `bao-cao/`: file .docx và .pdf.
+- [ ] 5.4 `phan-tich-thiet-ke/`: sơ đồ UML (use case, lớp, tuần tự, trạng thái, triển khai, context map), file nguồn + ảnh.
+- [ ] 5.5 `huong-dan-cai-dat.md` (Windows): cài Docker, tạo `.env`, chạy, tài khoản demo, xử lý lỗi thường gặp.
+- [ ] 5.6 Giải nén thử vào thư mục mới, chạy từ đầu theo hướng dẫn, xác nhận chạy được.
+- [ ] 5.7 Nộp trước 17h ngày 24/12/2026 (đặt mục tiêu trưa 24/12).
+
+## 6. Quyết định đã chốt
+
+| Câu hỏi | Lựa chọn |
+|---|---|
+| Reset dữ liệu mẫu | Reset toàn bộ (`docker compose down -v`), chốt 21/12 |
+| Cách cập nhật tự động | GitHub Actions self-hosted runner trên máy demo. **Phải giải thích lại cho Nui hiểu cập nhật tự động là gì** trước khi diễn tập |
+| Ai sửa báo cáo | Claude sửa trực tiếp `Bao-cao-cuoi-ky-Nhom11.docx`; **chưa xuất PDF** vì Nui sẽ chỉnh tiếp. PDF xuất ở bước cuối sau khi Nui duyệt |
+| Có người khác đang sửa code | Không; làm trên nhánh `feature/hoan-thien`, gộp vào `main` khi xong |
+
+## 7. Lịch
+
+| Thời gian | Việc |
+|---|---|
+| 21–22/12 | Mục 1, 2 |
+| 22–23/12 | Mục 3, 5.2, 5.5 |
+| 23 → trưa 24/12 | Mục 4, 5 |
