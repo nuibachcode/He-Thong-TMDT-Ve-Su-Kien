@@ -1,6 +1,8 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import ConfirmProvider from './components/ConfirmProvider'
 import Layout from './components/Layout'
 import RequireRole from './components/RequireRole'
+import ScrollToTop from './components/ScrollToTop'
 import { AuthProvider } from './features/auth/auth-context'
 import Admin from './pages/Admin'
 import Chat from './pages/Chat'
@@ -19,7 +21,9 @@ import { TourDetail, Tours } from './pages/Tours'
 export default function App() {
   return (
     <AuthProvider>
+      <ConfirmProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
@@ -39,6 +43,7 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
+      </ConfirmProvider>
     </AuthProvider>
   )
 }

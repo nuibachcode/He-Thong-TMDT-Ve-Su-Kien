@@ -1,8 +1,9 @@
 import CoverImage from '../components/CoverImage'
+import { RatingBadge } from '../components/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getErrorMessage, listEvents } from '../lib/api'
+import { getErrorMessage, listEvents, listPastEvents } from '../lib/api'
 import { categoryLabel } from '../lib/labels'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
@@ -24,6 +25,7 @@ export default function Events() {
     queryKey: ['events', search, category],
     queryFn: () => listEvents(search || undefined, category || undefined),
   })
+  const past = useQuery({ queryKey: ['events-past'], queryFn: () => listPastEvents(6) })
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -79,11 +81,40 @@ export default function Events() {
               <p className="text-sm text-slate-600">
                 {event.venueName} {event.city ? `· ${event.city}` : ''}
               </p>
-              <p className="mt-3 font-bold text-brand-700">Từ {formatCurrency(event.minPrice)}</p>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <p className="font-bold text-brand-700">Từ {formatCurrency(event.minPrice)}</p>
+                <RatingBadge average={event.averageRating} count={event.reviewCount} />
+              </div>
             </div>
           </Link>
         ))}
       </div>
+
+      {!!past.data?.length && (
+        <section className="mt-14">
+          <h2 className="text-xl font-bold text-slate-900">Sự kiện đã diễn ra</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Xem cảm nhận thật của người đã tham gia. Chỉ khách đã mua vé và có mặt mới viết được đánh giá.
+          </p>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {past.data.map((event) => (
+              <Link
+                key={event.id}
+                to={`/events/${event.slug}#danh-gia`}
+                className="group flex gap-3 rounded-2xl border border-slate-200 bg-white p-3 transition hover:shadow-md"
+              >
+                <CoverImage src={event.coverImageUrl} alt={event.title} className="size-20 shrink-0 rounded-xl" />
+                <div className="min-w-0">
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Đã diễn ra</span>
+                  <h3 className="mt-1 line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-brand-700">{event.title}</h3>
+                  <p className="text-xs text-slate-500">{formatDateTime(event.startAt)}</p>
+                  <RatingBadge average={event.averageRating} count={event.reviewCount} className="mt-1" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

@@ -58,7 +58,7 @@ Quyết định đã chốt: lên nhà tổ chức phải được admin duyệt
 | Xem, tìm sự kiện/tour, đánh giá, gợi ý | ✓ | ✓ | ✓ | ✓ |
 | Chat với trợ lý AI, lưu lịch sử theo tài khoản | ✗ (mời đăng nhập) | ✓ | ✓ | ✓ |
 | Đặt vé, thanh toán, hủy đơn, xem vé QR | ✗ | ✓ | ✗ | ✗ |
-| Đánh giá sau khi mua | ✗ | ✓ | ✗ | ✗ |
+| Đánh giá sau khi mua **và** đã tham gia (sự kiện đã diễn ra / tour đã khởi hành) | ✗ | ✓ | ✗ | ✗ |
 | Gửi yêu cầu trở thành nhà tổ chức | ✗ | ✓ | – | – |
 | Tạo, sửa đầy đủ, hủy sự kiện/tour của mình | ✗ | ✗ | ✓ | ✗ |
 | Xem đơn đặt nội dung của mình (khách, SĐT, email, số vé, đã soát) | ✗ | ✗ | ✓ | ✗ |
@@ -75,6 +75,13 @@ Quyết định đã chốt: lên nhà tổ chức phải được admin duyệt
 - [x] 2B.6 Catalog: admin xem mọi nội dung theo trạng thái, từ chối kèm lý do, gỡ nội dung; nhà tổ chức thấy lý do bị từ chối.
 - [x] 2B.7 Giao diện: menu và trang theo vai trò, chặn trang không đủ quyền; form sửa đầy đủ cho nhà tổ chức; trang quản trị chia tab.
 - [x] 2B.8 Test + smoke script cập nhật theo quyền mới; cập nhật docs/12 và báo cáo (bảng phân quyền).
+
+Yêu cầu bổ sung 22/12 (Nui muốn áp dụng cho mọi web tương tự):
+
+- [x] 2B.9 Hỏi xác nhận bằng hộp thoại trong trang trước khi đăng xuất, xoá, huỷ đơn, khoá tài khoản, từ chối/gỡ nội dung (bỏ `window.confirm/prompt`).
+- [x] 2B.10 Chuyển menu thì cuộn lên đầu trang mới (Back/Forward giữ vị trí cũ, link có `#` cuộn tới đúng mục).
+- [x] 2B.11 Đánh giá chỉ khi đã mua **và** đã trải nghiệm; trang chi tiết nói rõ lý do; "Vé của tôi" có nút Viết đánh giá; tên thật người đánh giá; thẻ sự kiện/tour hiện điểm sao; mục "Sự kiện đã diễn ra".
+- [x] 2B.12 Dữ liệu mẫu phong phú từ `demo/catalog.json`: 3 nhà tổ chức, 13 khách, 22 sự kiện, 14 tour, 130 đơn lịch sử qua luồng thật, 48 đánh giá, ảnh bìa có ghi nguồn (`frontend/public/covers/CREDITS.md`).
 
 ## 3. Giám sát và cập nhật tự động (bắt buộc khi thi)
 

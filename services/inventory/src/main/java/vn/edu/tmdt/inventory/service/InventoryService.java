@@ -204,6 +204,20 @@ public class InventoryService {
                 .toList();
     }
 
+    /**
+     * Demo history only: records that the tickets of a past booking were scanned at the gate
+     * at the given time. Live check-in goes through {@link #checkin} with the organizer's check.
+     */
+    @Transactional
+    public int markCheckedIn(String bookingCode, Instant at) {
+        Instant when = at == null ? Instant.now() : at;
+        List<Ticket> rows = tickets.findByBookingCodeOrderByIdAsc(bookingCode).stream()
+                .filter(ticket -> ticket.checkedInAt == null).toList();
+        rows.forEach(ticket -> ticket.checkedInAt = when);
+        tickets.saveAll(rows);
+        return rows.size();
+    }
+
     @Transactional
     public String checkin(String bookingCode, Long ticketId, Long organizerId) {
         Ticket ticket = tickets.findByIdAndBookingCode(ticketId, bookingCode)

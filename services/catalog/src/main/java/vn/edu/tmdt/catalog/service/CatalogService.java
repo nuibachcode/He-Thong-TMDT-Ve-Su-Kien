@@ -18,6 +18,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import vn.edu.tmdt.catalog.common.AppException;
 import vn.edu.tmdt.catalog.config.RabbitConfig;
@@ -25,7 +26,9 @@ import vn.edu.tmdt.catalog.domain.Event;
 import vn.edu.tmdt.catalog.domain.ScheduleDef;
 import vn.edu.tmdt.catalog.domain.TicketTypeDef;
 import vn.edu.tmdt.catalog.domain.Tour;
+import vn.edu.tmdt.catalog.domain.Review;
 import vn.edu.tmdt.catalog.repository.EventRepository;
+import vn.edu.tmdt.catalog.repository.ReviewRepository;
 import vn.edu.tmdt.catalog.repository.TourRepository;
 
 @Service
@@ -37,7 +40,8 @@ public class CatalogService {
     private static final BigDecimal MAX_PRICE = BigDecimal.valueOf(9_999_999_999L);
 
     public record EventCard(Long id, String title, String slug, String category, String coverImageUrl,
-                            Instant startAt, String venueName, String city, BigDecimal minPrice) {
+                            Instant startAt, String venueName, String city, BigDecimal minPrice,
+                            double averageRating, int reviewCount) {
     }
 
     public record TicketView(Long id, String name, BigDecimal price, int remaining, int maxPerOrder) {
@@ -50,7 +54,13 @@ public class CatalogService {
     }
 
     public record TourCard(Long id, String title, String slug, String destination, String departureCity,
-                           int durationDays, int durationNights, BigDecimal basePrice, String coverImageUrl) {
+                           int durationDays, int durationNights, BigDecimal basePrice, String coverImageUrl,
+                           double averageRating, int reviewCount) {
+    }
+
+    /** Average stars and number of reviews shown on cards. */
+    public record Rating(double average, int count) {
+        static final Rating NONE = new Rating(0, 0);
     }
 
     public record ScheduleView(Long id, LocalDate departureDate, LocalDate returnDate,
@@ -123,7 +133,7 @@ public class CatalogService {
 
     public record ItemMeta(String refType, Long refId, String name, BigDecimal price, Integer maxPerOrder,
                            Long organizerId, Long contentId, String contentTitle, String status,
-                           Instant startsAt) {
+                           Instant startsAt, String contentSlug) {
     }
 
     public record PublishedTicket(String name, BigDecimal price, Long id) {
@@ -152,14 +162,23 @@ public class CatalogService {
     private final SequenceService sequence;
     private final InventoryClient inventory;
     private final RabbitTemplate rabbit;
+    private final ReviewRepository reviews;
 
+    @Autowired
     public CatalogService(EventRepository events, TourRepository tours, SequenceService sequence,
-                          InventoryClient inventory, RabbitTemplate rabbit) {
+                          InventoryClient inventory, RabbitTemplate rabbit, ReviewRepository reviews) {
         this.events = events;
         this.tours = tours;
         this.sequence = sequence;
         this.inventory = inventory;
         this.rabbit = rabbit;
+        this.reviews = reviews;
+    }
+
+    /** Without reviews (unit tests): cards show no rating. */
+    CatalogService(EventRepository events, TourRepository tours, SequenceService sequence,
+                   InventoryClient inventory, RabbitTemplate rabbit) {
+        this(events, tours, sequence, inventory, rabbit, null);
     }
 
     // ---------- PUBLIC ----------
@@ -168,12 +187,23 @@ public class CatalogService {
         String needle = q == null ? "" : q.trim().toLowerCase();
         String cat = category == null ? "" : category.trim().toLowerCase();
         Instant now = Instant.now();
-        return events.findByStatusOrderByStartAtAsc("PUBLISHED").stream()
+        List<Event> rows = events.findByStatusOrderByStartAtAsc("PUBLISHED").stream()
                 .filter(event -> onSale(event, now))
                 .filter(event -> needle.isBlank() || event.title.toLowerCase().contains(needle))
                 .filter(event -> cat.isBlank() || cat.equalsIgnoreCase(event.category))
-                .map(this::eventCard)
                 .toList();
+        return eventCards(rows);
+    }
+
+    /** Events that already took place, newest first, so visitors can read what attendees said. */
+    public List<EventCard> pastEvents(int limit) {
+        Instant now = Instant.now();
+        List<Event> rows = events.findByStatusOrderByStartAtAsc("PUBLISHED").stream()
+                .filter(event -> !onSale(event, now))
+                .sorted(Comparator.comparing((Event event) -> event.startAt).reversed())
+                .limit(Math.max(1, Math.min(limit, 24)))
+                .toList();
+        return eventCards(rows);
     }
 
     public EventDetail eventDetail(String slug) {
@@ -196,12 +226,15 @@ public class CatalogService {
         String needle = q == null ? "" : q.trim().toLowerCase();
         String dest = destination == null ? "" : destination.trim().toLowerCase();
         Instant now = Instant.now();
-        return tours.findByStatusOrderByCreatedAtDesc("PUBLISHED").stream()
+        List<Tour> rows = tours.findByStatusOrderByCreatedAtDesc("PUBLISHED").stream()
                 .filter(tour -> !upcomingSchedules(tour, now).isEmpty())
                 .filter(tour -> needle.isBlank() || tour.title.toLowerCase().contains(needle)
                         || (tour.destination != null && tour.destination.toLowerCase().contains(needle)))
                 .filter(tour -> dest.isBlank() || tour.destination.toLowerCase().contains(dest))
-                .map(this::tourCard)
+                .toList();
+        Map<Long, Rating> ratings = ratings("TOUR", rows.stream().map(tour -> tour.id).toList());
+        return rows.stream()
+                .map(tour -> tourCard(tour, ratings.getOrDefault(tour.id, Rating.NONE)))
                 .toList();
     }
 
@@ -652,7 +685,7 @@ public class CatalogService {
                     if (ids.contains(ticket.id)) {
                         result.add(new ItemMeta("TICKET", ticket.id, event.title + " - " + ticket.name,
                                 ticket.price, ticket.maxPerOrder, event.organizerId, event.id, event.title,
-                                event.status, event.startAt));
+                                event.status, event.startAt, event.slug));
                     }
                 }
             }
@@ -667,7 +700,7 @@ public class CatalogService {
                         result.add(new ItemMeta("SCHEDULE", schedule.id,
                                 tour.title + " - " + schedule.departureDate, schedule.price, 10,
                                 tour.organizerId, tour.id, tour.title, tour.status,
-                                startOfDay(schedule.departureDate)));
+                                startOfDay(schedule.departureDate), tour.slug));
                     }
                 }
             }
@@ -939,14 +972,35 @@ public class CatalogService {
         return sold;
     }
 
-    private EventCard eventCard(Event event) {
-        return new EventCard(event.id, event.title, event.slug, event.category, event.coverImageUrl,
-                event.startAt, event.venueName, event.city, event.minPrice());
+    private List<EventCard> eventCards(List<Event> rows) {
+        Map<Long, Rating> ratings = ratings("EVENT", rows.stream().map(event -> event.id).toList());
+        return rows.stream().map(event -> {
+            Rating rating = ratings.getOrDefault(event.id, Rating.NONE);
+            return new EventCard(event.id, event.title, event.slug, event.category, event.coverImageUrl,
+                    event.startAt, event.venueName, event.city, event.minPrice(), rating.average(), rating.count());
+        }).toList();
     }
 
-    private TourCard tourCard(Tour tour) {
+    private TourCard tourCard(Tour tour, Rating rating) {
         return new TourCard(tour.id, tour.title, tour.slug, tour.destination, tour.departureCity,
-                tour.durationDays, tour.durationNights, tour.basePrice, tour.coverImageUrl);
+                tour.durationDays, tour.durationNights, tour.basePrice, tour.coverImageUrl,
+                rating.average(), rating.count());
+    }
+
+    /** One query for all cards on the page instead of one per card. */
+    private Map<Long, Rating> ratings(String targetType, List<Long> ids) {
+        if (reviews == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<Integer>> stars = new LinkedHashMap<>();
+        for (Review review : reviews.findByTargetTypeAndTargetIdIn(targetType, ids)) {
+            stars.computeIfAbsent(review.targetId, key -> new ArrayList<>()).add(review.rating);
+        }
+        Map<Long, Rating> out = new LinkedHashMap<>();
+        stars.forEach((id, values) -> out.put(id, new Rating(
+                Math.round(values.stream().mapToInt(Integer::intValue).average().orElse(0) * 10.0) / 10.0,
+                values.size())));
+        return out;
     }
 
     private void publishChanged(String type, Long id) {

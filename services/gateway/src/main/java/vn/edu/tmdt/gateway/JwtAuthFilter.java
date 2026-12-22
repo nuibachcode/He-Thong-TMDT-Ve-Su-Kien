@@ -1,5 +1,7 @@
 package vn.edu.tmdt.gateway;
 
+import java.net.URLEncoder;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -171,12 +173,14 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     private ServerWebExchange withUserHeaders(ServerWebExchange exchange, Claims claims, String role) {
         Object uid = claims.get("uid");
         String email = claims.getSubject();
+        Object name = claims.get("name");
 
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(headers -> {
                     headers.remove("X-User-Id");
                     headers.remove("X-User-Email");
                     headers.remove("X-User-Role");
+                    headers.remove("X-User-Name");
                     if (uid != null) {
                         headers.set("X-User-Id", String.valueOf(uid));
                     }
@@ -185,6 +189,10 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                     }
                     if (role != null) {
                         headers.set("X-User-Role", role);
+                    }
+                    // Header values are ASCII-only, so the Vietnamese display name travels URL-encoded.
+                    if (name != null) {
+                        headers.set("X-User-Name", URLEncoder.encode(String.valueOf(name), StandardCharsets.UTF_8));
                     }
                 })
                 .build();
@@ -198,6 +206,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                     headers.remove("X-User-Id");
                     headers.remove("X-User-Email");
                     headers.remove("X-User-Role");
+                    headers.remove("X-User-Name");
                 })
                 .build();
         return exchange.mutate().request(request).build();

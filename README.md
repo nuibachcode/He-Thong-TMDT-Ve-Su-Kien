@@ -50,6 +50,8 @@ docker compose down -v       # dừng và xoá volume (reset DB)
 | `organizer@demo.vn` | `Org@12345` | ORGANIZER |
 | `admin@demo.vn` | `Admin@123` | ADMIN |
 | `doitac@demo.vn` | `Partner@123` | CUSTOMER, có yêu cầu làm nhà tổ chức đang chờ duyệt |
+| `saigonlive@demo.vn`, `vietxanh@demo.vn` | `Org@12345` | ORGANIZER |
+| `minhanh.nguyen@demo.vn` và 10 khách khác | `User@12345` | CUSTOMER có lịch sử mua, đánh giá |
 
 Voucher demo: `WELCOME10` (giảm 10%, tối đa 300k), `TOUR500` (giảm 500k cho tour),
 `HETHONG` (mã hết hạn — dùng để demo lỗi).
@@ -82,7 +84,7 @@ Xem [thiết kế DDD, UML và đối chiếu quy tắc nghiệp vụ](docs/09-k
 
 ## 3. AI/RAG
 
-- Dữ liệu mẫu: Catalog seed 4 sự kiện và 5 tour vào database trống; AI service đi kèm 4 tài liệu chính sách (hủy đơn, thanh toán, vé QR, trẻ em/hành lý).
+- Dữ liệu mẫu (`services/catalog/src/main/resources/demo/catalog.json`): 22 sự kiện, 14 tour, 130 đơn lịch sử và 48 đánh giá hợp lệ, seed vào database trống; AI service đi kèm 4 tài liệu chính sách (hủy đơn, thanh toán, vé QR, trẻ em/hành lý).
 - Ngày diễn ra và khởi hành mẫu được tính tương đối từ lúc seed, chỉ áp dụng cho database mới. Volume cũ vẫn giữ ngày cố định cũ; `docker compose down -v` tạo lại dữ liệu mẫu nhưng **xoá toàn bộ dữ liệu**.
 - Nguồn lập chỉ mục: sự kiện/tour đang công bố lấy từ Catalog (`GET /internal/content/published`) và chính sách từ file seed. AI lập lại chỉ mục khi khởi động, khi Catalog báo thay đổi hoặc khi admin gọi reindex.
 - Pipeline: ingest → chunk 1.400 ký tự → embedding → pgvector top-k → prompt + guardrail → trả lời kèm citation.
@@ -192,7 +194,7 @@ cd frontend;           npm install; npm run dev
 - AI RAG Gemini/lexical, citation có link, gợi ý theo sở thích/độ phổ biến, cache, rate limit, reindex, metrics.
 - Frontend chat + gợi ý + huỷ đơn + admin khoá user + organizer soát vé.
 - Saga compensation: order gọi inventory release khi huỷ/hết hạn; job hết hạn ở cả hai phía.
-- Ràng buộc nghiệp vụ: không đặt sự kiện/lịch đã diễn ra; đơn đã thanh toán không huỷ được sau giờ diễn ra (trừ khi nội dung đã `CANCELLED`) hoặc khi vé đã soát; chỉ người đã mua mới đánh giá được; sửa trường quan trọng của nội dung đã công bố thì phải duyệt lại.
+- Ràng buộc nghiệp vụ: không đặt sự kiện/lịch đã diễn ra; đơn đã thanh toán không huỷ được sau giờ diễn ra (trừ khi nội dung đã `CANCELLED`) hoặc khi vé đã soát; chỉ người đã mua và đã tham gia (sự kiện đã bắt đầu, tour đã khởi hành) mới đánh giá được; sửa trường quan trọng của nội dung đã công bố thì phải duyệt lại.
 - Tài khoản bị khoá mất quyền ngay ở request kế tiếp (Gateway hỏi Identity, không cache).
 
 Còn có thể nâng cấp:

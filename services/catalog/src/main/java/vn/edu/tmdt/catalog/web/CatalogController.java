@@ -29,6 +29,11 @@ public class CatalogController {
         return ApiResponse.ok(catalog.listEvents(q, category));
     }
 
+    @GetMapping("/events/past")
+    public ApiResponse<List<CatalogService.EventCard>> pastEvents(@RequestParam(defaultValue = "8") int limit) {
+        return ApiResponse.ok(catalog.pastEvents(limit));
+    }
+
     @GetMapping("/events/{slug}")
     public ApiResponse<CatalogService.EventDetail> event(@PathVariable String slug) {
         return ApiResponse.ok(catalog.eventDetail(slug));

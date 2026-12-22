@@ -11,12 +11,14 @@ import {
   getErrorMessage,
 } from '../../lib/api'
 import type { AdminContent } from '../../lib/api'
+import { useConfirm } from '../../lib/confirm-context'
 import { formatCurrency, formatDateTime } from '../../lib/format'
 import { bookingStatusLabel, contentStatusLabel, itemTypeLabel } from '../../lib/labels'
 
 /** Every event and tour: approve what is waiting, reject with a reason, take down what breaks the rules. */
 export function ContentModeration() {
   const client = useQueryClient()
+  const { prompt } = useConfirm()
   const [status, setStatus] = useState('PENDING')
   const [type, setType] = useState('')
   const [query, setQuery] = useState('')
@@ -41,9 +43,18 @@ export function ContentModeration() {
     onError: (err) => setError(getErrorMessage(err)),
   })
 
-  const withReason = (item: AdminContent, next: 'REJECTED' | 'HIDDEN') => {
-    const label = next === 'REJECTED' ? 'từ chối' : 'gỡ'
-    const note = window.prompt(`Lý do ${label} "${item.title}" (nhà tổ chức sẽ thấy để sửa):`)?.trim()
+  const withReason = async (item: AdminContent, next: 'REJECTED' | 'HIDDEN') => {
+    const rejecting = next === 'REJECTED'
+    const note = await prompt({
+      title: rejecting ? `Từ chối "${item.title}"?` : `Gỡ "${item.title}" khỏi trang bán?`,
+      message: rejecting
+        ? 'Nội dung sẽ không được đăng bán. Nhà tổ chức sẽ thấy lý do để sửa và gửi duyệt lại.'
+        : 'Khách sẽ không còn thấy và đặt được nội dung này. Các đơn đã thanh toán vẫn được giữ.',
+      label: 'Lý do (bắt buộc)',
+      placeholder: 'Ví dụ: Ảnh bìa không đúng sự kiện, thiếu thông tin địa điểm...',
+      required: true,
+      confirmLabel: rejecting ? 'Từ chối' : 'Gỡ nội dung',
+    })
     if (note) decide.mutate({ item, next, note })
   }
 

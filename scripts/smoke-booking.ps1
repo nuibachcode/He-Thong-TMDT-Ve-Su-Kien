@@ -108,10 +108,14 @@ try {
     $null = Invoke-Api POST '/api/organizer/checkin' $organizer $checkin 409
     $tickets = @(Invoke-Api GET "/api/bookings/$($booking.code)/tickets" $customer)
     Assert-That $tickets[0].checkedInAt 'Expected the check-in timestamp'
+    # Paid but the event has not happened yet: still no review, and the page is told why.
+    $null = Invoke-Api POST '/api/reviews' $customer $review 403
+    $eligibility = Invoke-Api GET "/api/reviews/eligibility?targetType=EVENT&targetId=$($event.id)" $customer
+    Assert-That (-not $eligibility.canReview -and $eligibility.reason) 'A ticket holder can review only after the event'
     $null = Invoke-Api POST "/api/bookings/$($booking.code)/cancel" $customer -ExpectedStatus 409
     $confirmed = Invoke-Api GET "/api/bookings/$($booking.code)" $customer
     Assert-That ($confirmed.status -eq 'CONFIRMED') 'A checked-in booking must stay confirmed'
-    Write-Host "PASS review without purchase, approval, booking $($booking.code), payment replay, QR, check-in and blocked cancellation"
+    Write-Host "PASS review only after purchase and attendance, approval, booking $($booking.code), payment replay, QR, check-in and blocked cancellation"
 
     # Permissions: each role sees and does only its own part.
     $orgRows = @(Invoke-Api GET "/api/organizer/bookings?q=$($booking.code)" $organizer)

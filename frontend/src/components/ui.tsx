@@ -128,3 +128,15 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     </div>
   )
 }
+
+/** "★ 4.6 (12 đánh giá)" on cards; nothing when there are no reviews yet. */
+export function RatingBadge({ average, count, className = '' }: { average?: number; count?: number; className?: string }) {
+  if (!count) return null
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs text-slate-600 ${className}`}>
+      <span className="text-amber-500">★</span>
+      <strong className="text-slate-800">{(average ?? 0).toFixed(1)}</strong>
+      <span>({count} đánh giá)</span>
+    </span>
+  )
+}

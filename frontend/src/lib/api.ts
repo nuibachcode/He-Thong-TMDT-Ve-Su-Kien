@@ -79,6 +79,9 @@ export type EventCard = {
   venueName?: string
   city?: string
   minPrice: number
+  /** Only on list cards: average stars and number of reviews. */
+  averageRating?: number
+  reviewCount?: number
 }
 
 export type TicketType = { id: number; name: string; price: number; remaining: number; maxPerOrder: number }
@@ -100,6 +103,8 @@ export type TourCard = {
   durationNights: number
   basePrice: number
   coverImageUrl?: string
+  averageRating?: number
+  reviewCount?: number
 }
 
 export type Schedule = {
@@ -127,6 +132,9 @@ export type BookingSummary = {
   expiresAt?: string
   itemCount: number
   itemsSummary?: string
+  /** Event/tour page of the booking, and when it starts (for "Viết đánh giá"). */
+  contentSlug?: string | null
+  startsAt?: string | null
 }
 
 export type BookingItem = {
@@ -420,6 +428,10 @@ export const submitOrganizerRequest = (input: { organizationName: string; phone:
 export const listEvents = (q?: string, category?: string) =>
   unwrap(api.get<ApiEnvelope<EventCard[]>>('/public/events', { params: { q, category } }))
 
+/** Events that already took place, newest first, with their ratings. */
+export const listPastEvents = (limit = 8) =>
+  unwrap(api.get<ApiEnvelope<EventCard[]>>('/public/events/past', { params: { limit } }))
+
 export const getEvent = (slug: string) => unwrap(api.get<ApiEnvelope<EventDetail>>(`/public/events/${slug}`))
 
 export const listTours = (q?: string, destination?: string) =>
@@ -450,6 +462,15 @@ export const getTickets = (code: string) => unwrap(api.get<ApiEnvelope<Ticket[]>
 
 export const listReviews = (targetType: 'EVENT' | 'TOUR', targetId: number) =>
   unwrap(api.get<ApiEnvelope<ReviewSummary>>('/public/reviews', { params: { targetType, targetId } }))
+export type ReviewEligibility = {
+  canReview: boolean
+  /** Why the form is closed: not bought yet, not attended yet, staff account... */
+  reason?: string | null
+  mine?: ReviewSummary['items'][number] | null
+}
+
+export const getReviewEligibility = (targetType: 'EVENT' | 'TOUR', targetId: number) =>
+  unwrap(api.get<ApiEnvelope<ReviewEligibility>>('/reviews/eligibility', { params: { targetType, targetId } }))
 export const submitReview = (input: { targetType: 'EVENT' | 'TOUR'; targetId: number; rating: number; comment: string }) =>
   unwrap(api.post<ApiEnvelope<unknown>>('/reviews', input))
 

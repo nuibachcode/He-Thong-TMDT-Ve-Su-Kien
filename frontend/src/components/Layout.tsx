@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../features/auth/auth-context'
+import { useConfirm } from '../lib/confirm-context'
 import { roleLabel } from '../lib/labels'
 
 const YEAR = new Date().getFullYear()
@@ -11,6 +12,7 @@ export default function Layout() {
   const lastPathname = useRef(pathname)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const { confirm } = useConfirm()
 
   // Public APIs treat a locked account as a guest, so check the session on navigation.
   // The first page load is already covered by AuthProvider.
@@ -31,9 +33,16 @@ export default function Layout() {
     ...(user?.role === 'ADMIN' ? [{ to: '/admin', label: 'Quản trị' }] : []),
   ]
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
     setOpen(false)
+    const ok = await confirm({
+      title: 'Đăng xuất khỏi TicketGo?',
+      message: 'Bạn sẽ cần đăng nhập lại để xem vé, trò chuyện với trợ lý AI hoặc quản lý tài khoản.',
+      confirmLabel: 'Đăng xuất',
+      cancelLabel: 'Ở lại',
+    })
+    if (!ok) return
+    logout()
     navigate('/')
   }
 

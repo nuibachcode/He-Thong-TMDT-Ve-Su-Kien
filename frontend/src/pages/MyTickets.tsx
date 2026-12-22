@@ -3,14 +3,19 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cancelBooking, getErrorMessage, getTickets, listBookings } from '../lib/api'
 import type { Ticket } from '../lib/api'
+import { useConfirm } from '../lib/confirm-context'
+import { formatDate } from '../lib/datetime'
 import { formatCurrency, formatDateTime } from '../lib/format'
 import { bookingStatusLabel, itemTypeLabel, statusTone } from '../lib/labels'
 
 export default function MyTickets() {
   const client = useQueryClient()
+  const { confirm } = useConfirm()
   const bookings = useQuery({ queryKey: ['bookings'], queryFn: listBookings })
   const [openCode, setOpenCode] = useState<string | null>(null)
   const [error, setError] = useState('')
+  // Read the clock once per visit; the list does not need to change while it is open.
+  const [now] = useState(() => Date.now())
 
   const cancel = useMutation({
     mutationFn: cancelBooking,
@@ -46,11 +51,29 @@ export default function MyTickets() {
           const hasCheckedIn = client
             .getQueryData<Ticket[]>(['tickets', booking.code])
             ?.some((ticket) => ticket.checkedInAt)
+          // Once the event has started (or the tour has left) the booking can be reviewed, not cancelled.
+          const experienced = !!booking.startsAt && now >= Date.parse(booking.startsAt)
+          const contentPath = booking.contentSlug
+            ? `/${booking.bookingType === 'TOUR' ? 'tours' : 'events'}/${booking.contentSlug}`
+            : null
           return (
             <div key={booking.code} className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-slate-900">{booking.itemsSummary || itemTypeLabel(booking.bookingType)}</p>
+                  {contentPath ? (
+                    <Link to={contentPath} className="font-semibold text-slate-900 hover:text-brand-700">
+                      {booking.itemsSummary || itemTypeLabel(booking.bookingType)}
+                    </Link>
+                  ) : (
+                    <p className="font-semibold text-slate-900">{booking.itemsSummary || itemTypeLabel(booking.bookingType)}</p>
+                  )}
+                  {booking.startsAt && booking.status === 'CONFIRMED' && (
+                    <p className="text-xs text-slate-500">
+                      {booking.bookingType === 'TOUR'
+                        ? `${experienced ? 'Đã khởi hành' : 'Khởi hành'} ngày ${formatDate(booking.startsAt)}`
+                        : `${experienced ? 'Đã diễn ra' : 'Diễn ra'} lúc ${formatDateTime(booking.startsAt)}`}
+                    </p>
+                  )}
                   <p className="text-sm text-slate-600">
                     Mã đơn {booking.code} · {itemTypeLabel(booking.bookingType)} · đặt lúc {formatDateTime(booking.createdAt)}
                   </p>
@@ -77,11 +100,28 @@ export default function MyTickets() {
                     {openCode === booking.code ? 'Đóng vé' : 'Xem vé QR'}
                   </button>
                 )}
-                {(booking.status === 'PENDING' || (booking.status === 'CONFIRMED' && !hasCheckedIn)) && (
+                {booking.status === 'CONFIRMED' && experienced && contentPath && (
+                  <Link
+                    to={`${contentPath}#danh-gia`}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 font-medium text-white hover:bg-amber-600"
+                  >
+                    ★ Viết đánh giá
+                  </Link>
+                )}
+                {(booking.status === 'PENDING' || (booking.status === 'CONFIRMED' && !hasCheckedIn && !experienced)) && (
                   <button
                     disabled={cancel.isPending}
-                    onClick={() => {
-                      if (confirm(`Bạn chắc chắn muốn hủy đơn ${booking.code}?`)) {
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `Huỷ đơn ${booking.code}?`,
+                        message:
+                          booking.status === 'CONFIRMED'
+                            ? 'Vé của đơn này sẽ mất hiệu lực và chỗ được trả lại để người khác mua.'
+                            : 'Chỗ đang giữ cho bạn sẽ được trả lại.',
+                        confirmLabel: 'Huỷ đơn',
+                        cancelLabel: 'Giữ đơn',
+                      })
+                      if (ok) {
                         setError('')
                         cancel.mutate(booking.code)
                       }

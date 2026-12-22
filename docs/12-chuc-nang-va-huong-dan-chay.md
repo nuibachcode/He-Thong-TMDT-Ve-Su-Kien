@@ -13,7 +13,7 @@ Gateway kiểm tra quyền ở mỗi request và hỏi identity vai trò **hiệ
 | Xem, tìm sự kiện/tour, đánh giá, gợi ý | ✓ | ✓ | ✓ | ✓ |
 | Chat với trợ lý AI, lịch sử theo tài khoản | ✗ (mời đăng nhập) | ✓ | ✓ | ✓ |
 | Đặt vé, thanh toán, huỷ đơn, xem vé QR | ✗ | ✓ | ✗ | ✗ |
-| Đánh giá sau khi mua | ✗ | ✓ | ✗ | ✗ |
+| Đánh giá sau khi mua **và** đã tham gia (sự kiện đã diễn ra / tour đã khởi hành) | ✗ | ✓ | ✗ | ✗ |
 | Gửi yêu cầu trở thành nhà tổ chức | ✗ | ✓ | – | – |
 | Tạo, sửa, huỷ sự kiện/tour của mình | ✗ | ✗ | ✓ | ✗ |
 | Xem đơn đặt nội dung của mình (tên, SĐT, email người đặt, vé, trạng thái soát) | ✗ | ✗ | ✓ | ✗ |
@@ -21,6 +21,10 @@ Gateway kiểm tra quyền ở mỗi request và hỏi identity vai trò **hiệ
 | Duyệt yêu cầu nhà tổ chức, khoá/mở, đổi vai trò người dùng | ✗ | ✗ | ✗ | ✓ |
 | Duyệt, từ chối (kèm lý do), gỡ nội dung | ✗ | ✗ | ✗ | ✓ |
 | Xem mọi đơn hàng, voucher, địa điểm, thống kê, chất lượng AI | ✗ | ✗ | ✗ | ✓ |
+
+Đánh giá chỉ nhận từ khách có đơn **đã thanh toán** cho sự kiện **đã bắt đầu** hoặc lịch tour **đã đến ngày khởi hành**. Người có vé cho buổi sắp tới được báo "đánh giá sau ngày ...", người chưa mua được báo cần mua và tham gia. Trang chi tiết gọi `GET /api/reviews/eligibility` để biết nên hiện form hay lý do; "Vé của tôi" hiện nút **Viết đánh giá** cho đơn đã trải nghiệm.
+
+Mọi thao tác không hoàn tác được (đăng xuất, xoá, huỷ đơn, khoá tài khoản, từ chối/gỡ nội dung) đều hỏi xác nhận bằng hộp thoại trong trang. Chuyển sang menu khác luôn mở trang mới từ đầu trang.
 
 Nhà tổ chức và quản trị viên không mua vé: muốn mua thì dùng một tài khoản khách hàng. Quản trị viên không đọc được hội thoại của người dùng, chỉ xem số liệu tổng và các câu trả lời bị chấm 👎 (không kèm người hỏi).
 
@@ -159,6 +163,13 @@ Mở http://localhost:5173. Các service Java có thể cần thêm một lúc s
 | `organizer@demo.vn` | `Org@12345` | Nhà tổ chức |
 | `admin@demo.vn` | `Admin@123` | Quản trị |
 | `doitac@demo.vn` | `Partner@123` | Khách hàng có yêu cầu làm nhà tổ chức đang chờ admin duyệt |
+| `saigonlive@demo.vn`, `vietxanh@demo.vn` | `Org@12345` | Hai nhà tổ chức khác (liveshow, giải chạy; công ty lữ hành) |
+| `minhanh.nguyen@demo.vn` … `phuongthao.ly@demo.vn` (11 tài khoản) | `User@12345` | Khách hàng đã có lịch sử mua và đánh giá |
+| `spam.account@demo.vn` | `User@12345` | Tài khoản đã bị khoá (đăng nhập bị từ chối) |
+
+**Dữ liệu mẫu** (file `services/catalog/src/main/resources/demo/catalog.json`, ngày tính tương đối từ lúc seed): 3 nhà tổ chức, 13 khách hàng, 22 sự kiện (14 đang bán, 5 đã diễn ra, 2 chờ duyệt, 1 bị từ chối), 14 tour (1 chờ duyệt) có cả lịch đã khởi hành, 130 đơn lịch sử và 48 đánh giá. Đơn lịch sử đi qua đúng luồng thật (giữ chỗ ở inventory → xác nhận → phát hành vé QR → đánh dấu đã soát), nên số vé đã bán, doanh thu và thống kê AI khớp nhau. Mọi người viết đánh giá đều có đơn hợp lệ cho thứ đã diễn ra (có test `DemoDataTest` kiểm tra).
+
+Với `customer@demo.vn`: workshop màu nước và tour Đà Lạt đã đi nhưng **chưa đánh giá** (để demo viết đánh giá), đêm nhạc acoustic đã đánh giá (demo sửa), đêm nhạc Trịnh Công Sơn chưa diễn ra (demo bị chặn kèm ngày).
 
 Voucher mẫu: `WELCOME10` (10%, đơn từ 500.000đ, giảm tối đa 300.000đ), `TOUR500` (giảm 500.000đ, đơn từ 3.000.000đ), `HETHONG` (đã hết hạn).
 

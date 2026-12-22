@@ -89,6 +89,16 @@ public class InventoryClient {
         }
     }
 
+    public void markCheckedIn(String bookingCode, Instant at) {
+        try {
+            http.post().uri(uri -> uri.path("/internal/tickets/{code}/checked-in")
+                            .queryParam("at", at.toString()).build(bookingCode))
+                    .retrieve().toBodilessEntity();
+        } catch (RestClientException ex) {
+            throw AppException.conflict("Không đánh dấu được vé đã soát cho " + bookingCode);
+        }
+    }
+
     public List<TicketView> tickets(String bookingCode) {
         try {
             List<TicketView> rows = http.get().uri("/internal/tickets/{code}", bookingCode)

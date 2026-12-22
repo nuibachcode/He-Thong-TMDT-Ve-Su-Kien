@@ -10,6 +10,7 @@ import {
   sendFeedback,
 } from '../lib/api'
 import type { ChatSession, Citation } from '../lib/api'
+import { useConfirm } from '../lib/confirm-context'
 import { formatDateTime } from '../lib/format'
 import { itemTypeLabel } from '../lib/labels'
 
@@ -74,6 +75,7 @@ export default function Chat() {
 }
 
 function ChatRoom({ isAdmin }: { isAdmin: boolean }) {
+  const { confirm, prompt } = useConfirm()
   const [messages, setMessages] = useState<Message[]>([WELCOME])
   const [input, setInput] = useState('')
   const [sessionId, setSessionId] = useState<number | undefined>()
@@ -124,7 +126,12 @@ function ChatRoom({ isAdmin }: { isAdmin: boolean }) {
   }
 
   const remove = async (id: number) => {
-    if (!window.confirm('Xoá cuộc trò chuyện này? Bạn sẽ không xem lại được nữa.')) return
+    const ok = await confirm({
+      title: 'Xoá cuộc trò chuyện này?',
+      message: 'Toàn bộ tin nhắn trong cuộc trò chuyện sẽ bị xoá và không xem lại được nữa.',
+      confirmLabel: 'Xoá',
+    })
+    if (!ok) return
     try {
       await deleteChatSession(id)
       if (id === sessionId) startNew()
@@ -176,8 +183,19 @@ function ChatRoom({ isAdmin }: { isAdmin: boolean }) {
   }, [params])
 
   const vote = async (messageId: number, rating: number) => {
-    const comment =
-      rating < 0 ? window.prompt('Câu trả lời chưa đúng ở đâu? (không bắt buộc)')?.trim() || undefined : undefined
+    let comment: string | undefined
+    if (rating < 0) {
+      const text = await prompt({
+        title: 'Câu trả lời chưa tốt ở đâu?',
+        message: 'Góp ý giúp đội ngũ cải thiện trợ lý. Người quản trị không thấy bạn là ai.',
+        label: 'Góp ý (không bắt buộc)',
+        placeholder: 'Ví dụ: Giá vé không đúng, thiếu lịch khởi hành...',
+        confirmLabel: 'Gửi đánh giá',
+        tone: 'primary',
+      })
+      if (text === null) return
+      comment = text || undefined
+    }
     try {
       await sendFeedback(messageId, rating, comment)
       setVotes((prev) => ({ ...prev, [messageId]: rating }))

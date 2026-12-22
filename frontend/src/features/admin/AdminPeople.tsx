@@ -11,12 +11,14 @@ import {
   getErrorMessage,
 } from '../../lib/api'
 import type { AdminUser } from '../../lib/api'
+import { useConfirm } from '../../lib/confirm-context'
 import { formatDateTime } from '../../lib/format'
 import { requestStatusLabel, roleLabel } from '../../lib/labels'
 
 /** Customers asking to sell on TicketGo; approving one makes the account an organizer at once. */
 export function OrganizerRequests() {
   const client = useQueryClient()
+  const { prompt } = useConfirm()
   const [status, setStatus] = useState('PENDING')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -41,8 +43,15 @@ export function OrganizerRequests() {
     onError: (err) => setError(getErrorMessage(err)),
   })
 
-  const reject = (id: number) => {
-    const note = window.prompt('Lý do từ chối (người gửi sẽ thấy để bổ sung):')?.trim()
+  const reject = async (id: number) => {
+    const note = await prompt({
+      title: 'Từ chối yêu cầu này?',
+      message: 'Người gửi sẽ thấy lý do để bổ sung và gửi lại.',
+      label: 'Lý do (bắt buộc)',
+      placeholder: 'Ví dụ: Chưa có thông tin pháp lý của công ty...',
+      required: true,
+      confirmLabel: 'Từ chối',
+    })
     if (note) review.mutate({ id, approve: false, note })
   }
 
@@ -111,6 +120,7 @@ export function OrganizerRequests() {
 /** Accounts: search, filter by role, lock/unlock, switch between customer and organizer. */
 export function UserManagement() {
   const client = useQueryClient()
+  const { confirm } = useConfirm()
   const { user: me } = useAuth()
   const [role, setRole] = useState('')
   const [query, setQuery] = useState('')
@@ -136,13 +146,35 @@ export function UserManagement() {
     onError: (err) => setError(getErrorMessage(err)),
   })
 
-  const askRole = (u: AdminUser) => {
+  const askRole = async (u: AdminUser) => {
     const next = u.role === 'ORGANIZER' ? 'CUSTOMER' : 'ORGANIZER'
-    const text =
+    const ok = await confirm(
       next === 'CUSTOMER'
-        ? `Chuyển ${u.fullName} về khách hàng? Họ sẽ mất quyền vào kênh nhà tổ chức ngay lập tức (nội dung đã đăng vẫn giữ).`
-        : `Cấp quyền nhà tổ chức cho ${u.fullName}?`
-    if (window.confirm(text)) changeRole.mutate({ id: u.id, role: next })
+        ? {
+            title: `Chuyển ${u.fullName} về khách hàng?`,
+            message: 'Họ sẽ mất quyền vào kênh nhà tổ chức ngay lập tức. Nội dung đã đăng vẫn được giữ.',
+            confirmLabel: 'Chuyển về khách hàng',
+          }
+        : {
+            title: `Cấp quyền nhà tổ chức cho ${u.fullName}?`,
+            message: 'Tài khoản này sẽ đăng bán được sự kiện, tour và không mua vé được nữa.',
+            confirmLabel: 'Cấp quyền',
+            tone: 'primary',
+          },
+    )
+    if (ok) changeRole.mutate({ id: u.id, role: next })
+  }
+
+  const toggleLock = async (u: AdminUser) => {
+    if (u.enabled) {
+      const ok = await confirm({
+        title: `Khoá tài khoản ${u.email}?`,
+        message: 'Người này sẽ bị đăng xuất ngay và không đăng nhập lại được cho tới khi mở khoá.',
+        confirmLabel: 'Khoá tài khoản',
+      })
+      if (!ok) return
+    }
+    lock.mutate({ id: u.id, enabled: !u.enabled })
   }
 
   return (
@@ -214,11 +246,7 @@ export function UserManagement() {
                           </button>
                           <button
                             disabled={lock.isPending}
-                            onClick={() => {
-                              if (!u.enabled || window.confirm(`Khoá tài khoản ${u.email}? Người này sẽ bị đăng xuất ngay.`)) {
-                                lock.mutate({ id: u.id, enabled: !u.enabled })
-                              }
-                            }}
+                            onClick={() => void toggleLock(u)}
                             className={`rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
                               u.enabled ? 'border border-rose-200 text-rose-600 hover:bg-rose-50' : 'bg-emerald-600 text-white'
                             }`}

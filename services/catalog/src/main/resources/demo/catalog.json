@@ -1,0 +1,449 @@
+{
+  "_readme": "Du lieu demo cho lan chay dau tien. 'day' tinh tu ngay seed (am = da dien ra). organizerId va id khach hang khop voi identity DataSeeder: 2 organizer@demo.vn, 5 Saigon Live, 6 Viet Xanh; 3 customer@demo.vn, 4 doitac, 7..17 khach hang. 'buyers' tao don da thanh toan, 'reviews' [nguoi, sao, noi dung] chi gan cho su kien/lich da dien ra va nguoi viet luon co don da xac nhan.",
+
+  "customers": {
+    "3": ["Khách Hàng Demo", "customer@demo.vn", "0987000111"],
+    "4": ["Đối Tác Demo", "doitac@demo.vn", "0912345678"],
+    "7": ["Nguyễn Minh Anh", "minhanh.nguyen@demo.vn", "0901234567"],
+    "8": ["Trần Quốc Bảo", "quocbao.tran@demo.vn", "0912345670"],
+    "9": ["Lê Thu Hà", "thuha.le@demo.vn", "0987654321"],
+    "10": ["Phạm Đức Huy", "duchuy.pham@demo.vn", "0934567890"],
+    "11": ["Hoàng Gia Linh", "gialinh.hoang@demo.vn", "0978123456"],
+    "12": ["Vũ Thanh Tâm", "thanhtam.vu@demo.vn", "0965432187"],
+    "13": ["Đặng Khánh Vy", "khanhvy.dang@demo.vn", "0909876543"],
+    "14": ["Bùi Hoàng Nam", "hoangnam.bui@demo.vn", "0918765432"],
+    "15": ["Đỗ Ngọc Mai", "ngocmai.do@demo.vn", "0947654321"],
+    "16": ["Ngô Tuấn Kiệt", "tuankiet.ngo@demo.vn", "0923456789"],
+    "17": ["Lý Phương Thảo", "phuongthao.ly@demo.vn", "0932145678"]
+  },
+
+  "venues": {
+    "hanoi-opera": ["Nhà hát lớn Hà Nội", "1 Tràng Tiền, Hoàn Kiếm", "Hà Nội", 600],
+    "ben-thanh": ["Nhà hát Bến Thành", "6 Mạc Đĩnh Chi, Quận 1", "TP. Hồ Chí Minh", 500],
+    "anh-sang": ["Công viên Ánh Sáng", "Khu đô thị Phú Mỹ Hưng, Quận 7", "TP. Hồ Chí Minh", 1500],
+    "thanh-nien": ["Nhà văn hóa Thanh Niên", "4 Phạm Ngọc Thạch, Quận 1", "TP. Hồ Chí Minh", 450],
+    "huu-nghi": ["Cung Văn hóa Hữu nghị Việt Xô", "91 Trần Hưng Đạo, Hoàn Kiếm", "Hà Nội", 1200],
+    "thang-long-puppet": ["Nhà hát Múa rối Thăng Long", "57B Đinh Tiên Hoàng, Hoàn Kiếm", "Hà Nội", 300],
+    "white-palace": ["Trung tâm Hội nghị White Palace", "194 Hoàng Văn Thụ, Phú Nhuận", "TP. Hồ Chí Minh", 800],
+    "creative-city": ["Hanoi Creative City", "1 Lương Yên, Hai Bà Trưng", "Hà Nội", 200],
+    "tuoi-tre": ["Nhà hát Tuổi Trẻ", "11 Ngô Thì Nhậm, Hai Bà Trưng", "Hà Nội", 400],
+    "ho-tay": ["Hồ Tây (đường Thanh Niên)", "Đường Thanh Niên, Tây Hồ", "Hà Nội", 3000],
+    "phu-tho": ["Nhà thi đấu Phú Thọ", "1 Lữ Gia, Quận 11", "TP. Hồ Chí Minh", 5000],
+    "bach-dang": ["Công viên Bạch Đằng", "Đường Bạch Đằng, Hải Châu", "Đà Nẵng", 4000],
+    "my-khe": ["Bãi biển Mỹ Khê", "Đường Võ Nguyên Giáp, Sơn Trà", "Đà Nẵng", 2000]
+  },
+
+  "events": [
+    {
+      "slug": "dem-nhac-trinh-cong-son", "title": "Đêm nhạc Trịnh Công Sơn — Tình yêu và biển",
+      "category": "music", "organizerId": 2, "venue": "hanoi-opera", "day": 30, "time": "20:00", "minutes": 120,
+      "cover": "/covers/event-trinh.jpg",
+      "description": "Đêm nhạc tưởng nhớ Trịnh Công Sơn với dàn nhạc giao hưởng, hai phần Tình yêu và Biển. Thời lượng 120 phút, phù hợp khán giả từ 12 tuổi.",
+      "tickets": [["VIP", 1500000, 60, 4], ["Standard", 700000, 200, 6]],
+      "buyers": [3, 7, 9, 11, 13, 15], "cancelled": [8]
+    },
+    {
+      "slug": "hai-kich-chuyen-nha-ben", "title": "Hài kịch: Chuyện Nhà Bên",
+      "category": "theater", "organizerId": 2, "venue": "ben-thanh", "day": 14, "time": "19:30", "minutes": 105,
+      "cover": "/covers/event-comedy.jpg",
+      "description": "Vở hài kịch tình huống về khu chung cư cũ, dài 105 phút, phù hợp khán giả từ 10 tuổi.",
+      "tickets": [["Standard", 350000, 300, 6], ["Couple", 600000, 80, 2]],
+      "buyers": [7, 10, 12, 16], "expired": [3]
+    },
+    {
+      "slug": "workshop-nhiep-anh-duong-pho", "title": "Workshop: Nhiếp ảnh đường phố cùng máy ảnh điện thoại",
+      "category": "workshop", "organizerId": 2, "venue": "ben-thanh", "day": 10, "time": "09:00", "minutes": 180,
+      "cover": "/covers/event-photo.jpg",
+      "description": "Workshop 3 giờ về bố cục, ánh sáng và đạo đức khi chụp ảnh đường phố. Giới hạn 30 học viên.",
+      "tickets": [["Học viên", 450000, 30, 2]],
+      "buyers": [9, 11, 17]
+    },
+    {
+      "slug": "giai-chay-dem-sai-gon-2026", "title": "Giải chạy đêm Sài Gòn — 5km và 10km",
+      "category": "sport", "organizerId": 5, "venue": "anh-sang", "day": 60, "time": "18:00", "minutes": 240,
+      "cover": "/covers/event-run.jpg",
+      "description": "Giải chạy đêm ven sông với cự ly 5km và 10km, có nước uống, y tế và huy chương cho người hoàn thành.",
+      "tickets": [["5km", 250000, 500, 4], ["10km", 350000, 500, 4]],
+      "buyers": [8, 10, 14, 16]
+    },
+    {
+      "slug": "dem-nhac-indie-nhung-chuyen-xe-dem", "title": "Đêm nhạc Indie: Những chuyến xe đêm",
+      "category": "music", "organizerId": 5, "venue": "thanh-nien", "day": 16, "time": "20:00", "minutes": 150,
+      "cover": "/covers/event-indie.jpg",
+      "description": "Ba ban nhạc indie trẻ của Sài Gòn chơi trọn những bài hát về đường phố về đêm. Có khu đứng sát sân khấu và khu ghế VIP. Cửa mở lúc 19:00.",
+      "tickets": [["Vé đứng", 450000, 400, 4], ["VIP có ghế", 900000, 80, 4]],
+      "buyers": [7, 8, 13, 14, 16]
+    },
+    {
+      "slug": "hoa-nhac-giao-huong-mua-xuan-phuong-nam", "title": "Hòa nhạc giao hưởng: Mùa xuân phương Nam",
+      "category": "music", "organizerId": 2, "venue": "hanoi-opera", "day": 40, "time": "20:00", "minutes": 120,
+      "cover": "/covers/event-symphony.jpg",
+      "description": "Dàn nhạc giao hưởng trình diễn các tác phẩm viết về mùa xuân và quê hương phương Nam, phối khí mới cho dàn dây và bộ gõ dân tộc. Khán giả vui lòng có mặt trước 15 phút.",
+      "tickets": [["Hạng A", 1200000, 120, 4], ["Hạng B", 800000, 200, 4], ["Hạng C", 500000, 200, 6]],
+      "buyers": [9, 12, 15]
+    },
+    {
+      "slug": "dem-nhac-phao-hoa-song-han", "title": "Đêm nhạc và pháo hoa bên sông Hàn",
+      "category": "music", "organizerId": 5, "venue": "bach-dang", "day": 45, "time": "19:00", "minutes": 240,
+      "cover": "/covers/event-river-fireworks.jpg",
+      "description": "Đêm nhạc ngoài trời bên sông Hàn với các ca sĩ trẻ, kết thúc bằng màn pháo hoa 15 phút. Khu ghế ngồi có tầm nhìn thẳng ra sông.",
+      "tickets": [["Vé đứng", 300000, 1500, 6], ["Khu ghế ngồi", 650000, 300, 4]],
+      "buyers": [8, 10, 11, 14]
+    },
+    {
+      "slug": "stand-up-dem-cuoi-sai-gon", "title": "Stand-up comedy: Đêm cười Sài Gòn",
+      "category": "theater", "organizerId": 5, "venue": "thanh-nien", "day": 8, "time": "20:00", "minutes": 90,
+      "cover": "/covers/event-standup.jpg",
+      "description": "Năm diễn viên hài độc thoại kể chuyện đời sống thành phố: kẹt xe, thuê trọ, đi làm. Nội dung dành cho khán giả từ 16 tuổi.",
+      "tickets": [["Standard", 250000, 200, 4]],
+      "buyers": [7, 12, 16]
+    },
+    {
+      "slug": "kich-thieu-nhi-co-be-quang-khan-do", "title": "Kịch thiếu nhi: Cô bé quàng khăn đỏ",
+      "category": "theater", "organizerId": 2, "venue": "huu-nghi", "day": 20, "time": "09:30", "minutes": 75,
+      "cover": "/covers/event-kids-theater.jpg",
+      "description": "Vở kịch thiếu nhi có âm nhạc và trang phục sân khấu nhiều màu sắc, có phần giao lưu với diễn viên sau buổi diễn. Phù hợp các bé từ 3 tuổi.",
+      "tickets": [["Người lớn", 200000, 300, 6], ["Trẻ em", 150000, 300, 6]],
+      "buyers": [9, 15]
+    },
+    {
+      "slug": "mua-roi-nuoc-hon-que-viet", "title": "Múa rối nước: Hồn quê Việt",
+      "category": "theater", "organizerId": 2, "venue": "thang-long-puppet", "day": 5, "time": "18:30", "minutes": 60,
+      "cover": "/covers/event-water-puppet.jpg",
+      "description": "Chương trình múa rối nước truyền thống với 14 tiết mục: Chú Tễu, rước kiệu, múa rồng, đánh cá. Có dàn nhạc dân tộc biểu diễn trực tiếp.",
+      "tickets": [["Vé thường", 150000, 250, 8], ["VIP hàng đầu", 250000, 60, 6]],
+      "buyers": [4, 7, 11, 13, 17]
+    },
+    {
+      "slug": "hoi-thao-ai-trong-thuong-mai-dien-tu", "title": "Hội thảo: AI trong thương mại điện tử",
+      "category": "workshop", "organizerId": 5, "venue": "white-palace", "day": 21, "time": "08:30", "minutes": 480,
+      "cover": "/covers/event-ai-conference.jpg",
+      "description": "Hội thảo một ngày về ứng dụng AI cho bán hàng trực tuyến: chatbot, gợi ý sản phẩm, chống gian lận thanh toán. Có tiệc trà giữa giờ và chứng nhận tham dự.",
+      "tickets": [["Tiêu chuẩn", 600000, 300, 3], ["Sinh viên", 250000, 150, 1]],
+      "buyers": [10, 14, 17]
+    },
+    {
+      "slug": "workshop-pha-che-ca-phe-viet", "title": "Workshop: Pha chế cà phê phin kiểu Việt",
+      "category": "workshop", "organizerId": 2, "venue": "creative-city", "day": 6, "time": "14:00", "minutes": 150,
+      "cover": "/covers/event-coffee.jpg",
+      "description": "Học cách chọn hạt, xay, pha phin và làm cà phê trứng, cà phê muối. Mỗi học viên mang về 1 phin nhôm và 200g cà phê rang mộc.",
+      "tickets": [["Học viên", 390000, 24, 2]],
+      "buyers": [9, 11, 15]
+    },
+    {
+      "slug": "giai-ban-marathon-ho-tay", "title": "Giải bán marathon Hồ Tây — 10km và 21km",
+      "category": "sport", "organizerId": 5, "venue": "ho-tay", "day": 35, "time": "05:30", "minutes": 300,
+      "cover": "/covers/event-half-marathon.jpg",
+      "description": "Đường chạy vòng quanh Hồ Tây, xuất phát lúc bình minh. Có chip tính giờ, 6 trạm nước, huy chương và áo kỷ niệm cho mọi vận động viên.",
+      "tickets": [["10km", 450000, 1000, 4], ["21km", 650000, 800, 4]],
+      "buyers": [8, 10, 14, 16]
+    },
+    {
+      "slug": "giai-esports-sinh-vien-toan-quoc", "title": "Chung kết Esports sinh viên toàn quốc",
+      "category": "sport", "organizerId": 5, "venue": "phu-tho", "day": 27, "time": "13:00", "minutes": 360,
+      "cover": "/covers/event-esports.jpg",
+      "description": "Trận chung kết giữa 8 đội sinh viên mạnh nhất, có bình luận viên trực tiếp và mini game cho khán giả trong giờ nghỉ.",
+      "tickets": [["Khán giả", 120000, 2000, 6]],
+      "buyers": [14, 16]
+    },
+
+    {
+      "slug": "dem-nhac-acoustic-chieu-ha-noi", "title": "Đêm nhạc acoustic: Chiều Hà Nội",
+      "category": "music", "organizerId": 2, "venue": "tuoi-tre", "day": -20, "time": "20:00", "minutes": 120,
+      "cover": "/covers/event-acoustic.jpg",
+      "description": "Đêm nhạc mộc với guitar, piano và violin, hát những ca khúc về Hà Nội qua nhiều thế hệ.",
+      "tickets": [["Standard", 400000, 200, 4], ["VIP", 750000, 40, 2]],
+      "buyers": [11, 16],
+      "reviews": [
+        [3, 5, "Âm thanh rất tốt, ngồi hàng giữa vẫn nghe rõ từng tiếng đàn. Phần hát lại Hà Nội mùa thu vắng những cơn mưa làm mình nổi da gà."],
+        [7, 5, "Không gian ấm cúng, ban nhạc giao lưu duyên dáng. Check-in bằng QR ở cửa rất nhanh."],
+        [9, 4, "Chương trình hay, chỉ tiếc là bắt đầu trễ khoảng 15 phút."],
+        [13, 5, "Đi cùng bố mẹ, cả nhà đều thích. Sẽ mua vé đêm sau."],
+        [15, 4, "Ca sĩ hát hay, ghế hơi chật nếu ngồi lâu."]
+      ]
+    },
+    {
+      "slug": "hai-doc-thoai-cuoi-cung-sai-gon-mua-1", "title": "Hài độc thoại: Cười cùng Sài Gòn mùa 1",
+      "category": "theater", "organizerId": 5, "venue": "thanh-nien", "day": -35, "time": "20:00", "minutes": 90,
+      "cover": "/covers/event-comedy-club.jpg",
+      "description": "Đêm diễn hài độc thoại đầu tiên của nhóm Cười cùng Sài Gòn, kể chuyện người trẻ đi làm và sống ở thành phố.",
+      "tickets": [["Standard", 220000, 200, 4]],
+      "buyers": [12],
+      "reviews": [
+        [8, 5, "Cười đau bụng suốt 90 phút. Tiết mục về đi xe ôm công nghệ quá đúng."],
+        [10, 4, "Vui, nội dung gần gũi. Có vài đoạn hơi dài."],
+        [14, 3, "Phần đầu hay, phần cuối hơi đuối. Âm thanh khu cuối khán phòng hơi nhỏ."],
+        [16, 5, "Đáng tiền, mong sớm có mùa 2."]
+      ]
+    },
+    {
+      "slug": "workshop-ve-mau-nuoc-pho-co", "title": "Workshop: Vẽ màu nước phố cổ",
+      "category": "workshop", "organizerId": 2, "venue": "creative-city", "day": -12, "time": "09:00", "minutes": 180,
+      "cover": "/covers/event-watercolor.jpg",
+      "description": "Buổi vẽ màu nước cho người mới bắt đầu, vẽ lại một góc phố cổ Hà Nội. Ban tổ chức chuẩn bị đủ giấy, màu và cọ.",
+      "tickets": [["Học viên", 350000, 25, 2]],
+      "buyers": [3, 17],
+      "reviews": [
+        [9, 5, "Thầy hướng dẫn rất kiên nhẫn, người chưa từng cầm cọ như mình vẫn vẽ xong một bức để mang về."],
+        [11, 5, "Dụng cụ đầy đủ, lớp ít người nên được chỉ từng bước."],
+        [15, 4, "Rất thư giãn, mong lớp dài hơn một chút."]
+      ]
+    },
+    {
+      "slug": "sunrise-run-da-nang", "title": "Sunrise Run Đà Nẵng — 5km và 10km",
+      "category": "sport", "organizerId": 5, "venue": "my-khe", "day": -45, "time": "05:00", "minutes": 240,
+      "cover": "/covers/event-sunrise-run.jpg",
+      "description": "Giải chạy ngắm bình minh dọc biển Mỹ Khê với cự ly 5km và 10km, kết thúc bằng tiệc trái cây trên bãi biển.",
+      "tickets": [["5km", 200000, 500, 4], ["10km", 300000, 500, 4]],
+      "buyers": [7],
+      "reviews": [
+        [8, 4, "Cung đường đẹp, bình minh trên biển rất đáng dậy sớm. Khu gửi đồ hơi đông."],
+        [10, 5, "Tổ chức chuyên nghiệp, có tình nguyện viên ở mọi khúc cua."],
+        [14, 5, "Lần đầu chạy 10km, được cổ vũ nhiệt tình. Huy chương đẹp."],
+        [16, 2, "Trạm nước ở km 3 của cự ly 5km hết nước khi mình tới. Mong lần sau chuẩn bị kỹ hơn."]
+      ]
+    },
+    {
+      "slug": "hoa-nhac-giai-dieu-mua-thu", "title": "Hòa nhạc: Giai điệu mùa thu",
+      "category": "music", "organizerId": 2, "venue": "hanoi-opera", "day": -60, "time": "20:00", "minutes": 120,
+      "cover": "/covers/event-autumn-concert.jpg",
+      "description": "Tứ tấu đàn dây và piano trình diễn các tác phẩm cổ điển và ca khúc Việt Nam về mùa thu.",
+      "tickets": [["Hạng A", 900000, 100, 4], ["Hạng B", 600000, 200, 4]],
+      "buyers": [12, 15],
+      "reviews": [
+        [7, 5, "Nhà hát đẹp, âm học tuyệt vời. Phần tứ tấu chơi Mozart rất tinh tế."],
+        [9, 5, "Một buổi tối thật sang trọng. Nhân viên hướng dẫn chỗ ngồi chu đáo."],
+        [13, 4, "Hay, nhưng nên có tờ chương trình in sẵn để khán giả theo dõi."]
+      ]
+    },
+
+    {
+      "slug": "dem-nhac-rock-tieng-vong-pho-co", "title": "Đêm nhạc Rock: Tiếng vọng phố cổ",
+      "category": "music", "organizerId": 5, "venue": "huu-nghi", "day": 50, "time": "19:30", "minutes": 180,
+      "cover": "/covers/event-rock.jpg", "status": "PENDING",
+      "description": "Bốn ban nhạc rock Hà Nội biểu diễn các bản rock Việt kinh điển. Đang chờ quản trị viên duyệt.",
+      "tickets": [["Vé đứng", 350000, 800, 4], ["VIP", 700000, 100, 4]]
+    },
+    {
+      "slug": "lop-yoga-binh-minh-ho-tay", "title": "Lớp yoga bình minh bên Hồ Tây",
+      "category": "workshop", "organizerId": 2, "venue": "ho-tay", "day": 9, "time": "05:45", "minutes": 75,
+      "cover": "/covers/event-yoga.jpg", "status": "PENDING",
+      "description": "Buổi yoga ngoài trời cho mọi trình độ, có thảm và nước uống. Đang chờ quản trị viên duyệt.",
+      "tickets": [["Học viên", 150000, 40, 2]]
+    },
+    {
+      "slug": "workshop-lam-nen-thom", "title": "Workshop làm nến thơm",
+      "category": "workshop", "organizerId": 2, "venue": "creative-city", "day": 18, "time": "15:00", "minutes": 120,
+      "status": "REJECTED",
+      "reviewNote": "Thiếu ảnh bìa và mô tả chưa nói rõ giá vé đã gồm nguyên liệu hay chưa. Bạn bổ sung rồi lưu lại để gửi duyệt lần nữa.",
+      "description": "Làm nến thơm.",
+      "tickets": [["Học viên", 320000, 20, 2]]
+    }
+  ],
+
+  "tours": [
+    {
+      "slug": "tour-da-lat-3n2d", "title": "Tour Đà Lạt 3N2Đ — Săn mây và cà phê giữa núi",
+      "organizerId": 2, "destination": "Đà Lạt", "departureCity": "TP. Hồ Chí Minh", "days": 3, "nights": 2,
+      "price": 2890000, "cover": "/covers/tour-dalat-3n2d.jpg",
+      "description": "Tour 3 ngày 2 đêm: Đồi chè Cầu Đất, hồ Tuyền Lâm, chùa Linh Phước, chợ đêm Đà Lạt. Khách sạn 3 sao, xe giường nằm khứ hồi, có ăn sáng.",
+      "highlights": ["Săn mây đồi chè Cầu Đất lúc bình minh", "Cà phê giữa rừng thông", "Chợ đêm Đà Lạt"],
+      "schedules": [
+        {"day": -25, "price": 2890000, "seats": 24, "buyers": [3, 9, 13],
+         "reviews": [[11, 5, "Hướng dẫn viên vui tính, lịch trình vừa sức. Săn mây Cầu Đất đúng như hình."],
+                     [15, 4, "Khách sạn sạch, gần chợ. Xe giường nằm hơi xóc đoạn đèo."]]},
+        {"day": 11, "price": 2890000, "seats": 24},
+        {"day": 25, "price": 2990000, "seats": 20, "buyers": [7]}
+      ]
+    },
+    {
+      "slug": "tour-da-lat-4n3d", "title": "Tour Đà Lạt 4N3Đ — Thác Datanla và làng Cù Lần",
+      "organizerId": 2, "destination": "Đà Lạt", "departureCity": "TP. Hồ Chí Minh", "days": 4, "nights": 3,
+      "price": 3990000, "cover": "/covers/tour-dalat-4n3d.jpg",
+      "description": "Tour 4 ngày 3 đêm có thêm thác Datanla, làng Cù Lần, chèo thuyền hồ Tuyền Lâm. Lịch trình nhẹ nhàng, phù hợp gia đình.",
+      "highlights": ["Máng trượt thác Datanla", "Làng Cù Lần giữa rừng", "Chèo thuyền hồ Tuyền Lâm"],
+      "schedules": [
+        {"day": -40, "price": 3990000, "seats": 18,
+         "reviews": [[12, 5, "Đi cùng hai bé, lịch trình không vội, bé nào cũng thích máng trượt."],
+                     [16, 4, "Đồ ăn ngon, riêng bữa tối ngày 2 hơi ít món."]]},
+        {"day": 18, "price": 3990000, "seats": 18, "buyers": [10]},
+        {"day": 46, "price": 4190000, "seats": 22}
+      ]
+    },
+    {
+      "slug": "tour-phu-quoc-4n3d", "title": "Tour Phú Quốc 4N3Đ — Lặn ngắm san hô",
+      "organizerId": 2, "destination": "Phú Quốc", "departureCity": "TP. Hồ Chí Minh", "days": 4, "nights": 3,
+      "price": 5490000, "cover": "/covers/tour-phu-quoc.jpg",
+      "description": "Tour 4 ngày 3 đêm: lặn san hô Hòn Thơm, cáp treo vượt biển, làng chài Hàm Ninh. Không bao gồm vé máy bay; resort 3 sao sát biển.",
+      "highlights": ["Lặn ngắm san hô Hòn Thơm", "Cáp treo vượt biển", "Hải sản làng chài Hàm Ninh"],
+      "excluded": ["Vé máy bay", "Chi phí cá nhân", "Đồ uống ngoài chương trình"],
+      "schedules": [
+        {"day": -30, "price": 5490000, "seats": 16,
+         "reviews": [[7, 5, "Nước biển trong, san hô đẹp. Resort sát biển, sáng ra là thấy bình minh."],
+                     [13, 5, "Hướng dẫn viên hỗ trợ đồ lặn tận tình cho người không biết bơi như mình."],
+                     [14, 4, "Cáp treo hơi đông vào buổi chiều, nên đi buổi sáng."]]},
+        {"day": 24, "price": 5490000, "seats": 16, "buyers": [8, 11]},
+        {"day": 50, "price": 5790000, "seats": 20}
+      ]
+    },
+    {
+      "slug": "tour-ha-giang-3n2d", "title": "Tour Hà Giang 3N2Đ — Cung đường đá và hoa tam giác mạch",
+      "organizerId": 2, "destination": "Hà Giang", "departureCity": "Hà Nội", "days": 3, "nights": 2,
+      "price": 2490000, "cover": "/covers/tour-ha-giang.jpg",
+      "description": "Tour 3 ngày 2 đêm qua Đồng Văn, Mèo Vạc, đèo Mã Pí Lèng và sông Nho Quế. Nhiều đường đèo, không phù hợp trẻ dưới 5 tuổi.",
+      "highlights": ["Đèo Mã Pí Lèng", "Thuyền trên sông Nho Quế", "Phố cổ Đồng Văn"],
+      "schedules": [
+        {"day": -22, "price": 2490000, "seats": 14,
+         "reviews": [[10, 5, "Cảnh đẹp choáng ngợp, tài xế lái đèo rất chắc tay."],
+                     [16, 5, "Homestay ấm, chủ nhà nấu thắng cố ngon. Nên mang áo ấm."],
+                     [8, 4, "Lịch trình hơi dày, ngày 2 đi xe gần 7 tiếng."]]},
+        {"day": 9, "price": 2490000, "seats": 14, "buyers": [14]},
+        {"day": 45, "price": 2590000, "seats": 14}
+      ]
+    },
+    {
+      "slug": "tour-hoi-an-2n1d", "title": "Tour Hội An 2N1Đ — Phố cổ và rừng dừa Bảy Mẫu",
+      "organizerId": 2, "destination": "Hội An", "departureCity": "Đà Nẵng", "days": 2, "nights": 1,
+      "price": 1690000, "cover": "/covers/tour-hoi-an.jpg",
+      "description": "Tour 2 ngày 1 đêm: phố cổ, thả đèn hoa đăng, rừng dừa Bảy Mẫu. Khởi hành từ Đà Nẵng, không gồm vé máy bay.",
+      "highlights": ["Thả đèn hoa đăng sông Hoài", "Thuyền thúng rừng dừa Bảy Mẫu", "Ẩm thực phố cổ"],
+      "schedules": [
+        {"day": -15, "price": 1690000, "seats": 20, "buyers": [17],
+         "reviews": [[3, 4, "Phố cổ về đêm rất đẹp, thuyền thúng vui. Trừ 1 sao vì xe đón trễ 20 phút."],
+                     [9, 5, "Ngắn gọn mà đủ, rất hợp đi cuối tuần."]]},
+        {"day": 12, "price": 1690000, "seats": 20},
+        {"day": 33, "price": 1790000, "seats": 20, "buyers": [12]}
+      ]
+    },
+    {
+      "slug": "tour-sa-pa-3n2d", "title": "Tour Sa Pa 3N2Đ — Fansipan và bản Cát Cát",
+      "organizerId": 6, "destination": "Sa Pa", "departureCity": "Hà Nội", "days": 3, "nights": 2,
+      "price": 3290000, "cover": "/covers/tour-sapa.jpg",
+      "description": "Xe giường nằm cao tốc Hà Nội - Sa Pa, chinh phục Fansipan bằng cáp treo, đi bộ bản Cát Cát và thung lũng Mường Hoa. Khách sạn 3 sao trung tâm thị trấn.",
+      "highlights": ["Cáp treo lên đỉnh Fansipan", "Bản Cát Cát và thác Tiên Sa", "Ruộng bậc thang Mường Hoa"],
+      "included": ["Xe giường nằm khứ hồi", "Khách sạn 3 sao", "Ăn 5 bữa chính", "Hướng dẫn viên"],
+      "excluded": ["Vé cáp treo Fansipan", "Chi phí cá nhân"],
+      "schedules": [
+        {"day": -28, "price": 3290000, "seats": 20,
+         "reviews": [[7, 5, "Lên đỉnh Fansipan gặp biển mây, quá đã. Hướng dẫn viên người Mông nói chuyện rất thú vị."],
+                     [11, 4, "Khách sạn tốt, chỉ là cáp treo phải tự mua thêm vé nên cần đọc kỹ phần không bao gồm."]]},
+        {"day": 13, "price": 3290000, "seats": 20, "buyers": [9]},
+        {"day": 41, "price": 3390000, "seats": 20}
+      ]
+    },
+    {
+      "slug": "tour-ha-long-2n1d-du-thuyen", "title": "Tour Hạ Long 2N1Đ — Ngủ đêm trên du thuyền",
+      "organizerId": 6, "destination": "Hạ Long", "departureCity": "Hà Nội", "days": 2, "nights": 1,
+      "price": 3590000, "cover": "/covers/tour-halong.jpg",
+      "description": "Một đêm trên du thuyền 4 sao giữa vịnh, chèo kayak hang Luồn, thăm hang Sửng Sốt và lớp nấu ăn trên boong tàu.",
+      "highlights": ["Ngủ đêm trên vịnh", "Chèo kayak hang Luồn", "Ngắm hoàng hôn trên boong"],
+      "included": ["Xe đón khứ hồi Hà Nội", "Cabin du thuyền 4 sao", "Ăn 4 bữa", "Vé tham quan vịnh"],
+      "schedules": [
+        {"day": -19, "price": 3590000, "seats": 24,
+         "reviews": [[13, 5, "Cabin rộng, đồ ăn hải sản tươi. Hoàng hôn trên vịnh đẹp như tranh."],
+                     [15, 5, "Lớp nấu nem trên boong rất vui, nhân viên thân thiện."],
+                     [12, 3, "Cảnh đẹp nhưng xe đón từ Hà Nội đi lâu, dừng nghỉ hơi nhiều."]]},
+        {"day": 8, "price": 3590000, "seats": 24, "buyers": [10, 16]},
+        {"day": 29, "price": 3790000, "seats": 24}
+      ]
+    },
+    {
+      "slug": "tour-ninh-binh-1-ngay", "title": "Tour Ninh Bình 1 ngày — Tràng An, Bái Đính, Hang Múa",
+      "organizerId": 6, "destination": "Ninh Bình", "departureCity": "Hà Nội", "days": 1, "nights": 0,
+      "price": 1190000, "cover": "/covers/tour-ninhbinh.jpg",
+      "description": "Đi trong ngày từ Hà Nội: chùa Bái Đính, đi thuyền Tràng An qua các hang đá và leo 500 bậc lên đỉnh Hang Múa ngắm toàn cảnh Tam Cốc.",
+      "highlights": ["Thuyền Tràng An qua 3 hang", "Chùa Bái Đính", "Đỉnh Hang Múa"],
+      "included": ["Xe đưa đón trong ngày", "Ăn trưa buffet", "Vé thuyền và vé tham quan", "Hướng dẫn viên"],
+      "schedules": [
+        {"day": -10, "price": 1190000, "seats": 30, "buyers": [8],
+         "reviews": [[9, 5, "Một ngày mà đi được nhiều nơi, thuyền Tràng An rất yên bình."],
+                     [17, 4, "Leo Hang Múa hơi mệt nhưng cảnh trên đỉnh xứng đáng. Bữa trưa ổn."]]},
+        {"day": 4, "price": 1190000, "seats": 30, "buyers": [14]},
+        {"day": 11, "price": 1190000, "seats": 30},
+        {"day": 18, "price": 1250000, "seats": 30}
+      ]
+    },
+    {
+      "slug": "tour-con-dao-3n2d", "title": "Tour Côn Đảo 3N2Đ — Biển xanh và di tích lịch sử",
+      "organizerId": 6, "destination": "Côn Đảo", "departureCity": "TP. Hồ Chí Minh", "days": 3, "nights": 2,
+      "price": 6290000, "cover": "/covers/tour-condao.jpg",
+      "description": "Thăm hệ thống nhà tù Côn Đảo, nghĩa trang Hàng Dương, tắm biển bãi Đầm Trầu và đi ca nô ra hòn Bảy Cạnh ngắm san hô.",
+      "highlights": ["Di tích nhà tù Côn Đảo", "Bãi Đầm Trầu", "Ca nô hòn Bảy Cạnh"],
+      "included": ["Vé máy bay khứ hồi", "Resort 3 sao", "Ăn 6 bữa", "Hướng dẫn viên"],
+      "schedules": [
+        {"day": -33, "price": 6290000, "seats": 16,
+         "reviews": [[14, 5, "Chuyến đi ý nghĩa, hướng dẫn viên kể lịch sử rất xúc động. Biển cực trong."],
+                     [10, 4, "Tour tốt, giá hơi cao nhưng đã gồm vé máy bay nên chấp nhận được."]]},
+        {"day": 20, "price": 6290000, "seats": 16},
+        {"day": 48, "price": 6490000, "seats": 16, "buyers": [11]}
+      ]
+    },
+    {
+      "slug": "tour-mui-ne-2n1d", "title": "Tour Mũi Né 2N1Đ — Đồi cát bay và làng chài",
+      "organizerId": 6, "destination": "Mũi Né", "departureCity": "TP. Hồ Chí Minh", "days": 2, "nights": 1,
+      "price": 1890000, "cover": "/covers/tour-muine.jpg",
+      "description": "Ngắm bình minh trên đồi cát trắng, trượt cát, thăm suối Tiên và làng chài Mũi Né. Resort sát biển có hồ bơi.",
+      "highlights": ["Bình minh đồi cát trắng", "Suối Tiên", "Chợ hải sản làng chài"],
+      "schedules": [
+        {"day": -14, "price": 1890000, "seats": 25,
+         "reviews": [[16, 4, "Đồi cát lúc bình minh rất đẹp, nhớ mang kính râm. Resort ổn."],
+                     [12, 4, "Đi nhẹ nhàng, hợp nghỉ cuối tuần. Hải sản ở chợ làng chài rẻ và tươi."]]},
+        {"day": 7, "price": 1890000, "seats": 25, "buyers": [7, 13]},
+        {"day": 21, "price": 1890000, "seats": 25}
+      ]
+    },
+    {
+      "slug": "tour-hue-3n2d", "title": "Tour Huế 3N2Đ — Đại Nội, lăng tẩm và sông Hương",
+      "organizerId": 6, "destination": "Huế", "departureCity": "Đà Nẵng", "days": 3, "nights": 2,
+      "price": 2790000, "cover": "/covers/tour-hue.jpg",
+      "description": "Tham quan Đại Nội, lăng Khải Định, lăng Tự Đức, chùa Thiên Mụ, nghe ca Huế trên sông Hương và thưởng thức ẩm thực cung đình.",
+      "highlights": ["Đại Nội Huế", "Ca Huế trên sông Hương", "Lăng Khải Định"],
+      "schedules": [
+        {"day": -24, "price": 2790000, "seats": 22,
+         "reviews": [[15, 5, "Hướng dẫn viên am hiểu lịch sử triều Nguyễn, nghe rất cuốn."],
+                     [9, 4, "Ca Huế trên sông rất hay. Trời nắng nên mang theo nón."]]},
+        {"day": 15, "price": 2790000, "seats": 22, "buyers": [12]},
+        {"day": 36, "price": 2890000, "seats": 22}
+      ]
+    },
+    {
+      "slug": "tour-quy-nhon-3n2d", "title": "Tour Quy Nhơn 3N2Đ — Kỳ Co, Eo Gió và Tháp Đôi",
+      "organizerId": 6, "destination": "Quy Nhơn", "departureCity": "TP. Hồ Chí Minh", "days": 3, "nights": 2,
+      "price": 3490000, "cover": "/covers/tour-quynhon.jpg",
+      "description": "Ca nô ra bãi Kỳ Co, lặn ngắm san hô Bãi Dứa, đi bộ Eo Gió và thăm Tháp Đôi Chăm Pa giữa thành phố.",
+      "highlights": ["Bãi Kỳ Co", "Eo Gió lúc hoàng hôn", "Tháp Đôi Chăm Pa"],
+      "schedules": [
+        {"day": -17, "price": 3490000, "seats": 20,
+         "reviews": [[8, 5, "Kỳ Co nước xanh ngọc, ít người. Tháp Đôi về đêm lên đèn rất đẹp."]]},
+        {"day": 19, "price": 3490000, "seats": 20, "buyers": [16]},
+        {"day": 40, "price": 3590000, "seats": 20}
+      ]
+    },
+    {
+      "slug": "tour-mien-tay-2n1d", "title": "Tour Miền Tây 2N1Đ — Chợ nổi Cái Răng",
+      "organizerId": 6, "destination": "Cần Thơ", "departureCity": "TP. Hồ Chí Minh", "days": 2, "nights": 1,
+      "price": 1590000, "cover": "/covers/tour-mientay.jpg",
+      "description": "Dậy sớm đi chợ nổi Cái Răng, ghé vườn trái cây, lò hủ tiếu và nghe đờn ca tài tử. Khách sạn 3 sao ven sông Hậu.",
+      "highlights": ["Chợ nổi Cái Răng lúc 5 giờ sáng", "Vườn trái cây", "Đờn ca tài tử"],
+      "schedules": [
+        {"day": -9, "price": 1590000, "seats": 30,
+         "reviews": [[11, 5, "Ăn hủ tiếu ngay trên ghe giữa chợ nổi, trải nghiệm nhớ đời."],
+                     [17, 4, "Vườn trái cây hơi ít loại vì trái mùa, còn lại rất ổn."],
+                     [14, 4, "Giá hợp lý, hướng dẫn viên vui."]]},
+        {"day": 6, "price": 1590000, "seats": 30, "buyers": [10]},
+        {"day": 20, "price": 1590000, "seats": 30}
+      ]
+    },
+    {
+      "slug": "tour-moc-chau-2n1d", "title": "Tour Mộc Châu 2N1Đ — Đồi chè trái tim",
+      "organizerId": 6, "destination": "Mộc Châu", "departureCity": "Hà Nội", "days": 2, "nights": 1,
+      "price": 1790000, "cover": "/covers/tour-mocchau.jpg", "status": "PENDING",
+      "description": "Đồi chè trái tim, thác Dải Yếm, rừng thông bản Áng và trang trại bò sữa. Đang chờ quản trị viên duyệt.",
+      "highlights": ["Đồi chè trái tim", "Thác Dải Yếm", "Rừng thông bản Áng"],
+      "schedules": [
+        {"day": 16, "price": 1790000, "seats": 25},
+        {"day": 30, "price": 1790000, "seats": 25}
+      ]
+    }
+  ]
+}

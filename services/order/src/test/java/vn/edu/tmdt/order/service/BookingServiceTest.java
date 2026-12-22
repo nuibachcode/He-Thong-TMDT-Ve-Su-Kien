@@ -211,6 +211,6 @@ class BookingServiceTest {
 
     private static CatalogClient.ItemMeta meta(String refType, Long refId, String status, Instant startsAt) {
         return new CatalogClient.ItemMeta(refType, refId, "Item", new BigDecimal("100"), 4, 2L, 1L, "Content",
-                status, startsAt);
+                status, startsAt, "content-slug");
     }
 }

@@ -52,8 +52,13 @@ public class BookingService {
     public record ItemView(Long id, String itemName, Integer quantity, BigDecimal unitPrice, BigDecimal amount) {
     }
 
+    /**
+     * contentSlug and startsAt let "Vé của tôi" link a booking back to its event/tour page and
+     * offer "Viết đánh giá" once it has taken place. Null when the catalog cannot be reached.
+     */
     public record Summary(String code, String bookingType, String status, BigDecimal totalAmount,
-                          Instant createdAt, Instant expiresAt, int itemCount, String itemsSummary) {
+                          Instant createdAt, Instant expiresAt, int itemCount, String itemsSummary,
+                          String contentSlug, Instant startsAt) {
     }
 
     public record Detail(String code, String bookingType, String status, BigDecimal subtotal,
@@ -200,7 +205,36 @@ public class BookingService {
         if (userId == null) {
             throw AppException.unauthorized("Bạn cần đăng nhập");
         }
-        return bookings.findByUserIdOrderByCreatedAtDesc(userId).stream().map(this::summary).toList();
+        List<Booking> rows = bookings.findByUserIdOrderByCreatedAtDesc(userId);
+        Map<String, CatalogClient.ItemMeta> meta = contentOf(rows);
+        return rows.stream().map(booking -> {
+            CatalogClient.ItemMeta first = booking.getItems().isEmpty() ? null
+                    : meta.get(refKey(booking.getBookingType(), booking.getItems().get(0).getRefId()));
+            return summary(booking, first);
+        }).toList();
+    }
+
+    /** One catalog call per booking type; the list still works without it. */
+    private Map<String, CatalogClient.ItemMeta> contentOf(List<Booking> rows) {
+        Map<String, CatalogClient.ItemMeta> out = new java.util.HashMap<>();
+        for (String type : List.of("EVENT", "TOUR")) {
+            List<Long> ids = rows.stream().filter(b -> type.equals(b.getBookingType()))
+                    .flatMap(b -> b.getItems().stream().map(BookingItem::getRefId)).distinct().toList();
+            if (ids.isEmpty()) {
+                continue;
+            }
+            try {
+                catalog.items("EVENT".equals(type) ? "TICKET" : "SCHEDULE", ids)
+                        .forEach(item -> out.put(refKey(type, item.refId()), item));
+            } catch (RuntimeException ex) {
+                log.warn("Khong lay duoc thong tin noi dung cho danh sach don: {}", ex.getMessage());
+            }
+        }
+        return out;
+    }
+
+    private static String refKey(String bookingType, Long refId) {
+        return bookingType + ":" + refId;
     }
 
     @Transactional(readOnly = true)
@@ -493,11 +527,17 @@ public class BookingService {
     }
 
     private Summary summary(Booking booking) {
+        return summary(booking, null);
+    }
+
+    private Summary summary(Booking booking, CatalogClient.ItemMeta content) {
         return new Summary(booking.getCode(), booking.getBookingType(), booking.getStatus().name(),
                 booking.getPrice().totalAmount(), booking.getCreatedAt(), booking.getExpiresAt(),
                 booking.getItems().size(), booking.getItems().stream()
                         .map(item -> item.getItemName() + " × " + item.getQuantity())
-                        .collect(java.util.stream.Collectors.joining(", ")));
+                        .collect(java.util.stream.Collectors.joining(", ")),
+                content == null ? null : content.contentSlug(),
+                content == null ? null : content.startsAt());
     }
 
     private InternalBooking internalView(Booking booking) {
@@ -533,7 +573,7 @@ public class BookingService {
     }
 
     /** JSON read by the AI service to count purchases; lists what was bought, not who bought it. */
-    static String confirmedMessage(Booking booking, String txnRef, String provider) {
+    public static String confirmedMessage(Booking booking, String txnRef, String provider) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("code", booking.getCode());
         body.put("bookingType", booking.getBookingType());

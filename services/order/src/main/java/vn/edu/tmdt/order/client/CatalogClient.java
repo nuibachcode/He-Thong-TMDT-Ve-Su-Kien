@@ -27,7 +27,7 @@ public class CatalogClient {
 
     public record ItemMeta(String refType, Long refId, String name, BigDecimal price, Integer maxPerOrder,
                            Long organizerId, Long contentId, String contentTitle, String status,
-                           Instant startsAt) {
+                           Instant startsAt, String contentSlug) {
     }
 
     public List<ItemMeta> items(String refType, List<Long> ids) {

@@ -1,4 +1,5 @@
 import CoverImage from '../components/CoverImage'
+import { RatingBadge } from '../components/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -60,7 +61,10 @@ export function Tours() {
               <p className="mt-2 text-sm text-slate-600">
                 {tour.durationDays} ngày {tour.durationNights} đêm · khởi hành từ {tour.departureCity}
               </p>
-              <p className="mt-3 font-bold text-brand-700">{formatCurrency(tour.basePrice)}</p>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <p className="font-bold text-brand-700">{formatCurrency(tour.basePrice)}</p>
+                <RatingBadge average={tour.averageRating} count={tour.reviewCount} />
+              </div>
             </div>
           </Link>
         ))}

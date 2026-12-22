@@ -6,6 +6,7 @@ import EventEditor from '../features/organizer/EventEditor'
 import OrganizerBookings from '../features/organizer/OrganizerBookings'
 import TourEditor from '../features/organizer/TourEditor'
 import { deleteEvent, deleteTour, getErrorMessage, orgBookings, orgCheckin, orgEvents, orgStats, orgTours } from '../lib/api'
+import { useConfirm } from '../lib/confirm-context'
 import { formatCurrency, formatDateTime } from '../lib/format'
 import { bookingStatusLabel, categoryLabel, contentStatusLabel } from '../lib/labels'
 
@@ -14,6 +15,7 @@ type Editing = { kind: 'event' | 'tour'; id?: number } | null
 
 export default function Organizer() {
   const client = useQueryClient()
+  const { confirm } = useConfirm()
   const [tab, setTab] = useState<Tab>('overview')
   const [editing, setEditing] = useState<Editing>(null)
   const [message, setMessage] = useState('')
@@ -47,11 +49,18 @@ export default function Organizer() {
     onError: (err) => setError(getErrorMessage(err)),
   })
 
-  const confirmRemove = (kind: 'event' | 'tour', id: number, title: string, sold: number) => {
-    const text = sold
-      ? `"${title}" đã bán ${sold} vé. Huỷ sẽ ngừng bán, các đơn đã thanh toán vẫn được giữ. Tiếp tục?`
-      : `Xoá "${title}"? Thao tác này không hoàn tác được.`
-    if (window.confirm(text)) remove.mutate({ kind, id })
+  const confirmRemove = async (kind: 'event' | 'tour', id: number, title: string, sold: number) => {
+    const ok = await confirm(
+      sold
+        ? {
+            title: `Huỷ "${title}"?`,
+            message: `Đã bán ${sold} vé. Huỷ sẽ ngừng bán, các đơn đã thanh toán vẫn được giữ lại.`,
+            confirmLabel: 'Huỷ bán',
+            cancelLabel: 'Không huỷ',
+          }
+        : { title: `Xoá "${title}"?`, message: 'Thao tác này không hoàn tác được.', confirmLabel: 'Xoá' },
+    )
+    if (ok) remove.mutate({ kind, id })
   }
 
   const needsAttention = [

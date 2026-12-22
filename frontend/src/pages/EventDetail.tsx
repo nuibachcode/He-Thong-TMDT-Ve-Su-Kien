@@ -93,6 +93,18 @@ export default function EventDetail() {
         </div>
       </div>
 
+      {started ? (
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700">
+          <p className="font-semibold text-slate-900">Sự kiện đã diễn ra vào {formatDateTime(data.startAt)}.</p>
+          <p className="mt-1">
+            Vé không còn mở bán. Xem cảm nhận của người đã tham gia bên dưới, hoặc{' '}
+            <Link to="/events" className="font-medium text-brand-700 hover:underline">
+              tìm sự kiện sắp diễn ra
+            </Link>
+            .
+          </p>
+        </div>
+      ) : (
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-3">
           {data.tickets.map((ticket) => {
@@ -167,6 +179,7 @@ export default function EventDetail() {
           <p className="mt-2 text-center text-xs text-slate-500">Giữ chỗ 10 phút để bạn hoàn tất thanh toán.</p>
         </aside>
       </div>
+      )}
       <ReviewSection targetType="EVENT" targetId={data.id} />
     </div>
   )
