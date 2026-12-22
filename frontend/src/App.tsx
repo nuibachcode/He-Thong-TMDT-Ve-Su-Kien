@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import RequireRole from './components/RequireRole'
 import { AuthProvider } from './features/auth/auth-context'
 import Admin from './pages/Admin'
 import Chat from './pages/Chat'
@@ -27,11 +28,11 @@ export default function App() {
             <Route path="tours" element={<Tours />} />
             <Route path="tours/:slug" element={<TourDetail />} />
             <Route path="chat" element={<Chat />} />
-            <Route path="tickets" element={<MyTickets />} />
-            <Route path="pay/:code" element={<Pay />} />
-            <Route path="organizer" element={<Organizer />} />
-            <Route path="admin" element={<Admin />} />
-            <Route path="profile" element={<Profile />} />
+            <Route path="tickets" element={<RequireRole roles={['CUSTOMER']}><MyTickets /></RequireRole>} />
+            <Route path="pay/:code" element={<RequireRole roles={['CUSTOMER']}><Pay /></RequireRole>} />
+            <Route path="organizer" element={<RequireRole roles={['ORGANIZER']}><Organizer /></RequireRole>} />
+            <Route path="admin" element={<RequireRole roles={['ADMIN']}><Admin /></RequireRole>} />
+            <Route path="profile" element={<RequireRole><Profile /></RequireRole>} />
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route path="*" element={<NotFound />} />

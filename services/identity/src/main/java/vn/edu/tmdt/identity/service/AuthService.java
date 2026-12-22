@@ -114,16 +114,6 @@ public class AuthService {
         users.save(user);
     }
 
-    @Transactional
-    public AuthView becomeOrganizer(String email) {
-        User user = requireByEmail(email);
-        if (user.role == Role.CUSTOMER) {
-            user.role = Role.ORGANIZER;
-            users.save(user);
-        }
-        return auth(user);
-    }
-
     private User requireByEmail(String email) {
         if (email == null || email.isBlank()) {
             throw AppException.unauthorized("Bạn cần đăng nhập");

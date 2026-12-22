@@ -62,8 +62,30 @@ public class BookingService {
                          Instant confirmedAt, Instant expiresAt, List<ItemView> items) {
     }
 
-    public record OrgBooking(String code, String contactName, String contactEmail, String status,
-                             BigDecimal totalAmount, Instant createdAt, String itemSummary) {
+    /**
+     * A booking as its organizer sees it: only their own lines, their share of the money, and the
+     * buyer's contact details so they can reach attendees. Never the buyer's account id.
+     */
+    public record OrgBooking(String code, String bookingType, String status, String contactName,
+                             String contactEmail, String contactPhone, BigDecimal totalAmount,
+                             int quantity, Instant createdAt, Instant confirmedAt, String itemSummary) {
+    }
+
+    public record OrgTicket(Long ticketId, String itemName, int quantity, Instant checkedInAt) {
+    }
+
+    public record OrgBookingDetail(OrgBooking booking, String note, List<ItemView> items, List<OrgTicket> tickets) {
+    }
+
+    /** A booking as the platform admin sees it, for support and reconciliation. */
+    public record AdminBooking(String code, Long userId, String bookingType, String status, String contactName,
+                               String contactEmail, String contactPhone, BigDecimal subtotal,
+                               BigDecimal discountAmount, BigDecimal totalAmount, Instant createdAt,
+                               Instant confirmedAt, String itemsSummary) {
+    }
+
+    public record AdminBookingDetail(AdminBooking booking, String note, List<ItemView> items,
+                                     List<OrgTicket> tickets) {
     }
 
     public record OrgStats(BigDecimal revenue, long orders, long ticketsSold, double fillRate,
@@ -257,21 +279,112 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
-    public List<OrgBooking> organizerBookings(Long organizerId) {
-        List<OrgBooking> result = new ArrayList<>();
-        for (Booking booking : bookings.findAll()) {
-            List<BookingItem> rows = booking.getItems().stream()
-                    .filter(item -> item.getOrganizerId().equals(organizerId)).toList();
-            if (rows.isEmpty()) {
-                continue;
-            }
-            String summary = rows.stream().map(item -> item.getItemName() + " x" + item.getQuantity())
-                    .reduce((a, b) -> a + ", " + b).orElse("");
-            result.add(new OrgBooking(booking.getCode(), booking.getContactName(), booking.getContactEmail(),
-                    booking.getStatus().name(), booking.getPrice().totalAmount(), booking.getCreatedAt(), summary));
+    public List<OrgBooking> organizerBookings(Long organizerId, String status, String query) {
+        requireOrganizer(organizerId);
+        String needle = normalize(query);
+        return bookings.findDistinctByItemsOrganizerIdOrderByCreatedAtDesc(organizerId).stream()
+                .filter(booking -> matchesStatus(booking, status))
+                .map(booking -> orgView(booking, organizerId))
+                .filter(view -> needle.isEmpty() || contains(needle, view.code(), view.contactName(),
+                        view.contactEmail(), view.contactPhone(), view.itemSummary()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrgBookingDetail organizerBooking(Long organizerId, String code) {
+        requireOrganizer(organizerId);
+        Booking booking = bookings.findByCode(code)
+                .filter(found -> found.getItems().stream().anyMatch(item -> organizerId.equals(item.getOrganizerId())))
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy đơn hàng"));
+        List<ItemView> items = booking.getItems().stream()
+                .filter(item -> organizerId.equals(item.getOrganizerId()))
+                .map(BookingService::itemView)
+                .toList();
+        List<OrgTicket> tickets = booking.getStatus() == BookingStatus.CONFIRMED
+                ? inventory.tickets(code).stream()
+                        .filter(ticket -> organizerId.equals(ticket.organizerId()))
+                        .map(BookingService::orgTicket)
+                        .toList()
+                : List.of();
+        return new OrgBookingDetail(orgView(booking, organizerId), booking.getNote(), items, tickets);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminBooking> adminBookings(String status, String query) {
+        String needle = normalize(query);
+        return bookings.findTop300ByOrderByCreatedAtDesc().stream()
+                .filter(booking -> matchesStatus(booking, status))
+                .map(BookingService::adminView)
+                .filter(view -> needle.isEmpty() || contains(needle, view.code(), view.contactName(),
+                        view.contactEmail(), view.contactPhone(), view.itemsSummary()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AdminBookingDetail adminBooking(String code) {
+        Booking booking = bookings.findByCode(code)
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy đơn hàng"));
+        List<OrgTicket> tickets = booking.getStatus() == BookingStatus.CONFIRMED
+                ? inventory.tickets(code).stream().map(BookingService::orgTicket).toList()
+                : List.of();
+        return new AdminBookingDetail(adminView(booking), booking.getNote(),
+                booking.getItems().stream().map(BookingService::itemView).toList(), tickets);
+    }
+
+    static OrgBooking orgView(Booking booking, Long organizerId) {
+        List<BookingItem> rows = booking.getItems().stream()
+                .filter(item -> organizerId.equals(item.getOrganizerId())).toList();
+        BigDecimal gross = rows.stream().map(BookingItem::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String summary = rows.stream().map(item -> item.getItemName() + " × " + item.getQuantity())
+                .collect(java.util.stream.Collectors.joining(", "));
+        int quantity = rows.stream().mapToInt(BookingItem::getQuantity).sum();
+        return new OrgBooking(booking.getCode(), booking.getBookingType(), booking.getStatus().name(),
+                booking.getContactName(), booking.getContactEmail(), booking.getContactPhone(),
+                afterDiscount(gross, booking.getPrice()).setScale(2, RoundingMode.HALF_UP), quantity,
+                booking.getCreatedAt(), booking.getConfirmedAt(), summary);
+    }
+
+    private static AdminBooking adminView(Booking booking) {
+        BookingPrice price = booking.getPrice();
+        return new AdminBooking(booking.getCode(), booking.getUserId(), booking.getBookingType(),
+                booking.getStatus().name(), booking.getContactName(), booking.getContactEmail(),
+                booking.getContactPhone(), price.subtotal(), price.discountAmount(), price.totalAmount(),
+                booking.getCreatedAt(), booking.getConfirmedAt(), booking.getItems().stream()
+                        .map(item -> item.getItemName() + " × " + item.getQuantity())
+                        .collect(java.util.stream.Collectors.joining(", ")));
+    }
+
+    // The QR image stays with the customer: staff admit tickets by scanning it, not by holding a copy.
+    private static OrgTicket orgTicket(InventoryClient.TicketView ticket) {
+        return new OrgTicket(ticket.ticketId(), ticket.itemName(), ticket.quantity(), ticket.checkedInAt());
+    }
+
+    private static ItemView itemView(BookingItem item) {
+        return new ItemView(item.getId(), item.getItemName(), item.getQuantity(), item.getUnitPrice(),
+                item.getAmount());
+    }
+
+    private static void requireOrganizer(Long organizerId) {
+        if (organizerId == null) {
+            throw AppException.unauthorized("Bạn cần đăng nhập");
         }
-        result.sort(Comparator.comparing(OrgBooking::createdAt).reversed());
-        return result;
+    }
+
+    private static boolean matchesStatus(Booking booking, String status) {
+        return status == null || status.isBlank() || booking.getStatus().name().equalsIgnoreCase(status.trim());
+    }
+
+    private static String normalize(String query) {
+        return query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static boolean contains(String needle, String... fields) {
+        for (String field : fields) {
+            if (field != null && field.toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Transactional(readOnly = true)
@@ -372,10 +485,7 @@ public class BookingService {
     }
 
     private Detail detailOf(Booking booking) {
-        List<ItemView> rows = booking.getItems().stream()
-                .map(item -> new ItemView(item.getId(), item.getItemName(), item.getQuantity(), item.getUnitPrice(),
-                        item.getAmount()))
-                .toList();
+        List<ItemView> rows = booking.getItems().stream().map(BookingService::itemView).toList();
         return new Detail(booking.getCode(), booking.getBookingType(), booking.getStatus().name(),
                 booking.getPrice().subtotal(), booking.getPrice().discountAmount(), booking.getPrice().totalAmount(),
                 booking.getContactName(), booking.getContactEmail(), booking.getContactPhone(), booking.getNote(),

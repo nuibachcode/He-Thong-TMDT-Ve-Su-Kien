@@ -57,19 +57,21 @@ public class GatewayRoutesConfig {
                 .route("ai", route -> forward(route.path("/api/ai/**"), ai, AI_TIMEOUT))
                 .route("identity", route -> forward(route.path("/api/auth/**"), identity, DEFAULT_TIMEOUT))
                 .route("admin-users", route -> forward(route
-                        .path("/api/admin/users", "/api/admin/users/**"), identity, DEFAULT_TIMEOUT))
+                        .path("/api/admin/users", "/api/admin/users/**",
+                                "/api/admin/organizer-requests", "/api/admin/organizer-requests/**"), identity, DEFAULT_TIMEOUT))
                 .route("catalog-admin", route -> forward(route
-                        .path("/api/admin/pending", "/api/admin/content/**",
+                        .path("/api/admin/pending", "/api/admin/content", "/api/admin/content/**",
                                 "/api/admin/venues", "/api/admin/venues/**"), catalog, DEFAULT_TIMEOUT))
-                .route("order-admin-stats", route -> forward(route
-                        .path("/api/admin/stats/**", "/api/admin/vouchers", "/api/admin/vouchers/**"), order, DEFAULT_TIMEOUT))
+                .route("order-admin", route -> forward(route
+                        .path("/api/admin/stats/**", "/api/admin/vouchers", "/api/admin/vouchers/**",
+                                "/api/admin/bookings", "/api/admin/bookings/**"), order, DEFAULT_TIMEOUT))
                 .route("reviews", route -> forward(route.path("/api/reviews", "/api/reviews/**"), catalog, DEFAULT_TIMEOUT))
                 .route("inventory-checkin", route -> forward(route
                         .path("/api/organizer/checkin"), inventory, DEFAULT_TIMEOUT))
                 .route("organizer-ai", route -> forward(route
                         .path("/api/organizer/ai/**"), ai, AI_TIMEOUT))
                 .route("organizer-order", route -> forward(route
-                        .path("/api/organizer/bookings", "/api/organizer/stats/**"), order, DEFAULT_TIMEOUT))
+                        .path("/api/organizer/bookings", "/api/organizer/bookings/**", "/api/organizer/stats/**"), order, DEFAULT_TIMEOUT))
                 .route("organizer-catalog", route -> forward(route
                         .path("/api/organizer/events", "/api/organizer/events/**",
                                 "/api/organizer/tours", "/api/organizer/tours/**"), catalog, DEFAULT_TIMEOUT))

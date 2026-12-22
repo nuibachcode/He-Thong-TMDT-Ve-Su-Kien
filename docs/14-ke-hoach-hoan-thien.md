@@ -49,6 +49,33 @@ Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model c
 - [ ] 2.11 Chạy lại toàn bộ test (`mvn test` 7 service, `npm run build`, `npm run lint`) và 2 script smoke.
   - Lần chạy 21/12 (sau khi sửa 2.2–2.7, 2.13): 128 test Java đạt (identity 3, catalog 29, inventory 6, order 25, payment 9, gateway 19, ai 37); `npm run build` đạt; lint 2 cảnh báo cũ ở `auth-context.tsx`, 0 lỗi; `smoke.ps1` và `smoke-booking.ps1` đạt. Chạy lại lần cuối trước khi nộp.
 
+## 2B. Phân quyền lại (Nui yêu cầu 22/12)
+
+Quyết định đã chốt: lên nhà tổ chức phải được admin duyệt; chỉ khách hàng được mua vé/đặt tour; nhà tổ chức xem tên, SĐT, email liên hệ của người mua nội dung của mình; admin không đọc chat của người dùng, chỉ xem thống kê và câu trả lời bị 👎 (ẩn người hỏi).
+
+| Chức năng | Khách vãng lai | Khách hàng | Nhà tổ chức | Quản trị |
+| --- | --- | --- | --- | --- |
+| Xem, tìm sự kiện/tour, đánh giá, gợi ý | ✓ | ✓ | ✓ | ✓ |
+| Chat với trợ lý AI, lưu lịch sử theo tài khoản | ✗ (mời đăng nhập) | ✓ | ✓ | ✓ |
+| Đặt vé, thanh toán, hủy đơn, xem vé QR | ✗ | ✓ | ✗ | ✗ |
+| Đánh giá sau khi mua | ✗ | ✓ | ✗ | ✗ |
+| Gửi yêu cầu trở thành nhà tổ chức | ✗ | ✓ | – | – |
+| Tạo, sửa đầy đủ, hủy sự kiện/tour của mình | ✗ | ✗ | ✓ | ✗ |
+| Xem đơn đặt nội dung của mình (khách, SĐT, email, số vé, đã soát) | ✗ | ✗ | ✓ | ✗ |
+| Soát vé (chỉ vé nội dung của mình) | ✗ | ✗ | ✓ | ✗ |
+| Duyệt yêu cầu nhà tổ chức, khóa/mở, đổi vai trò người dùng | ✗ | ✗ | ✗ | ✓ |
+| Duyệt, từ chối (kèm lý do), gỡ mọi nội dung | ✗ | ✗ | ✗ | ✓ |
+| Xem mọi đơn hàng, voucher, địa điểm, thống kê, chất lượng AI | ✗ | ✗ | ✗ | ✓ |
+
+- [x] 2B.1 Gateway lấy vai trò hiện tại từ identity ở mỗi request (đổi vai trò/khóa có hiệu lực ngay); chat AI bắt buộc đăng nhập; `/api/organizer/**` chỉ nhà tổ chức; đặt đơn/thanh toán/đánh giá chỉ khách hàng.
+- [x] 2B.2 Identity: yêu cầu trở thành nhà tổ chức (gửi, xem trạng thái), admin duyệt/từ chối; admin đổi vai trò; bỏ lên quyền tức thì.
+- [x] 2B.3 AI: lịch sử chat theo tài khoản có tiêu đề, xóa hội thoại; admin xem câu trả lời bị 👎 không kèm người hỏi.
+- [x] 2B.4 Order: nhà tổ chức xem đơn đặt nội dung của mình kèm liên hệ và chi tiết vé/soát vé; admin xem mọi đơn; service từ chối đặt đơn của vai trò khác khách hàng.
+- [x] 2B.5 Inventory: nhà tổ chức chỉ soát được vé thuộc nội dung của mình.
+- [x] 2B.6 Catalog: admin xem mọi nội dung theo trạng thái, từ chối kèm lý do, gỡ nội dung; nhà tổ chức thấy lý do bị từ chối.
+- [x] 2B.7 Giao diện: menu và trang theo vai trò, chặn trang không đủ quyền; form sửa đầy đủ cho nhà tổ chức; trang quản trị chia tab.
+- [x] 2B.8 Test + smoke script cập nhật theo quyền mới; cập nhật docs/12 và báo cáo (bảng phân quyền).
+
 ## 3. Giám sát và cập nhật tự động (bắt buộc khi thi)
 
 - [ ] 3.1 Mỗi service xuất metrics Prometheus (`/actuator/prometheus`).

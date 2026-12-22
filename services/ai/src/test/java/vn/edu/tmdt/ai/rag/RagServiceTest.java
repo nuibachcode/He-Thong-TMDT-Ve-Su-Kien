@@ -85,6 +85,33 @@ class RagServiceTest {
         assertForbidden(null, "guest-a");
     }
 
+    @Test
+    void onlyTheOwnerOfAConversationCanRateOrDeleteIt() {
+        when(chat.findSessionOfAnswer(5L)).thenReturn(Mono.just(new ChatSessionRow(1L, 7L, null)));
+        when(chat.addFeedback(5L, 7L, -1, "sai giá")).thenReturn(Mono.empty());
+        session(7L, null);
+        when(chat.deleteSession(1L)).thenReturn(Mono.just(1L));
+
+        rag.feedback(5L, 7L, -1, "sai giá").block();
+        assertThatThrownBy(() -> rag.feedback(5L, 8L, 1, null).block())
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+
+        rag.deleteSession(1L, 7L).block();
+        assertThatThrownBy(() -> rag.deleteSession(1L, 8L).block())
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void ratingAnUnknownAnswerIsNotFound() {
+        when(chat.findSessionOfAnswer(99L)).thenReturn(Mono.empty());
+
+        assertThatThrownBy(() -> rag.feedback(99L, 7L, 1, null).block())
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
     // ---------- demo questions (docs/11) against catalog-shaped data, AI_PROVIDER=mock ----------
 
     @Test

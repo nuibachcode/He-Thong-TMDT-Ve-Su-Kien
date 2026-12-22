@@ -104,11 +104,26 @@ public class RagService {
                 .collectList();
     }
 
+    /** Only the person who received an answer may rate it. */
     public Mono<Void> feedback(Long messageId, Long userId, int rating, String comment) {
         if (rating != 1 && rating != -1) {
             return Mono.error(ApiException.badRequest("Đánh giá chỉ nhận 1 hoặc -1"));
         }
-        return chat.addFeedback(messageId, userId, rating, comment);
+        if (comment != null && comment.length() > 500) {
+            return Mono.error(ApiException.badRequest("Góp ý tối đa 500 ký tự"));
+        }
+        return chat.findSessionOfAnswer(messageId)
+                .switchIfEmpty(Mono.error(ApiException.notFound("Không tìm thấy câu trả lời")))
+                .flatMap(session -> userId != null && userId.equals(session.userId())
+                        ? chat.addFeedback(messageId, userId, rating, comment)
+                        : Mono.error(ApiException.forbidden("Bạn chỉ đánh giá được câu trả lời trong cuộc trò chuyện của mình")));
+    }
+
+    /** Removes a conversation for good; the anonymous quality statistics stay. */
+    public Mono<Void> deleteSession(Long sessionId, Long userId) {
+        return resolveSession(sessionId, userId, null)
+                .flatMap(session -> chat.deleteSession(session.id()))
+                .then();
     }
 
     /** The conversation before this question: the question itself was just stored as the last row. */

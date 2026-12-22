@@ -2,6 +2,7 @@ package vn.edu.tmdt.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,6 +18,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -30,7 +32,7 @@ class JwtAuthFilterTest {
 
     private static final String SECRET = "test-secret-key-at-least-32-bytes-long";
     private static final String PROTECTED = "/api/bookings/mine";
-    private static final String PUBLIC = "/api/ai/chat";
+    private static final String PUBLIC = "/api/ai/recommendations";
 
     private final List<String> lookups = new ArrayList<>();
     private HttpHeaders forwarded;
@@ -158,6 +160,55 @@ class JwtAuthFilterTest {
         assertThrows(UnsupportedOperationException.class, () -> result.block(Duration.ofSeconds(5)));
         assertEquals(1, calls[0]);
         assertNull(exchange.getResponse().getStatusCode());
+    }
+
+    @Test
+    void liveRoleFromIdentityWinsOverTheRoleInTheToken() {
+        // Approved as organizer after signing in: the old CUSTOMER token works as ORGANIZER at once.
+        MockServerWebExchange promoted = run(identity("{\"active\":true,\"role\":\"ORGANIZER\"}"),
+                "/api/organizer/events", token("CUSTOMER"));
+        assertNull(promoted.getResponse().getStatusCode());
+        assertEquals("ORGANIZER", forwarded.getFirst("X-User-Role"));
+
+        // Demoted back to customer: the old ORGANIZER token loses organizer pages at once.
+        MockServerWebExchange demoted = run(identity("{\"active\":true,\"role\":\"CUSTOMER\"}"),
+                "/api/organizer/events", token("ORGANIZER"));
+        assertEquals(HttpStatus.FORBIDDEN, demoted.getResponse().getStatusCode());
+        assertNull(forwarded);
+    }
+
+    @Test
+    void aiChatNeedsSignIn() {
+        JwtAuthFilter filter = identity("{\"active\":true,\"role\":\"CUSTOMER\"}");
+
+        assertEquals(HttpStatus.UNAUTHORIZED, run(filter, "/api/ai/chat", null).getResponse().getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED,
+                run(filter, "/api/ai/chat/sessions", null).getResponse().getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, run(filter, "/api/ai/feedback", null).getResponse().getStatusCode());
+        assertNull(run(filter, "/api/ai/chat", token("CUSTOMER")).getResponse().getStatusCode());
+        assertEquals("7", forwarded.getFirst("X-User-Id"));
+    }
+
+    @Test
+    void rolesAreSeparated() {
+        assertNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/bookings", "CUSTOMER"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/bookings", "ORGANIZER"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/bookings", "ADMIN"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/payments/TG1/pay", "ADMIN"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/reviews", "ORGANIZER"));
+        assertNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/reviews", "CUSTOMER"));
+
+        assertNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/organizer/bookings", "ORGANIZER"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/organizer/bookings", "ADMIN"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/organizer/bookings", "CUSTOMER"));
+
+        assertNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/admin/bookings", "ADMIN"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/admin/bookings", "ORGANIZER"));
+        assertNotNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/ai/metrics/feedback", "CUSTOMER"));
+
+        assertNull(JwtAuthFilter.denial(HttpMethod.POST, "/api/ai/chat", "ORGANIZER"));
+        assertNull(JwtAuthFilter.denial(HttpMethod.GET, "/api/auth/me", "ADMIN"));
+        assertNotEquals(null, JwtAuthFilter.denial(HttpMethod.GET, "/api/auth/me", null));
     }
 
     private void assertUnavailable(ExchangeFunction identity) {

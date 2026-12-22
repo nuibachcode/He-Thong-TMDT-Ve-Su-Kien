@@ -113,6 +113,34 @@ try {
     Assert-That ($confirmed.status -eq 'CONFIRMED') 'A checked-in booking must stay confirmed'
     Write-Host "PASS review without purchase, approval, booking $($booking.code), payment replay, QR, check-in and blocked cancellation"
 
+    # Permissions: each role sees and does only its own part.
+    $orgRows = @(Invoke-Api GET "/api/organizer/bookings?q=$($booking.code)" $organizer)
+    Assert-That ($orgRows.Count -eq 1 -and $orgRows[0].contactName -and $orgRows[0].quantity -eq 2) 'Organizer should see the booking with buyer contact'
+    $orgDetail = Invoke-Api GET "/api/organizer/bookings/$($booking.code)" $organizer
+    Assert-That ($orgDetail.tickets.Count -eq 1 -and $orgDetail.tickets[0].checkedInAt) 'Organizer should see the checked-in ticket'
+    $adminRows = @(Invoke-Api GET "/api/admin/bookings?q=$($booking.code)" $admin)
+    Assert-That ($adminRows.Count -eq 1) 'Admin should find every booking'
+    $null = Invoke-Api POST '/api/bookings' $organizer (New-BookingBody $standardId 1) 403
+    $null = Invoke-Api POST '/api/bookings' $admin (New-BookingBody $standardId 1) 403
+    $null = Invoke-Api GET '/api/organizer/bookings' $customer -ExpectedStatus 403
+    $null = Invoke-Api GET '/api/organizer/bookings' $admin -ExpectedStatus 403
+    $null = Invoke-Api GET '/api/admin/bookings' $organizer -ExpectedStatus 403
+    $null = Invoke-Api POST '/api/ai/chat' '' @{ message = 'Xin chao' } 401
+    Write-Host 'PASS organizer and admin booking views, customer-only buying, AI chat needs sign-in'
+
+    $applicantEmail = "applicant$suffix@demo.vn"
+    $applicant = (Invoke-Api POST '/api/auth/register' -Body @{ email = $applicantEmail; password = 'Applicant@123'; fullName = 'Smoke Applicant' }).accessToken
+    $null = Invoke-Api GET '/api/organizer/events' $applicant -ExpectedStatus 403
+    $request = Invoke-Api POST '/api/auth/organizer-request' $applicant @{ organizationName = "Smoke Org $suffix"; phone = '0900000000' }
+    Assert-That ($request.status -eq 'PENDING') 'An application should wait for the admin'
+    $null = Invoke-Api POST '/api/auth/organizer-request' $applicant @{ organizationName = 'Again'; phone = '0900000000' } 409
+    $null = Invoke-Api PATCH "/api/admin/organizer-requests/$($request.id)" $admin @{ approve = $true }
+    $null = Invoke-Api GET '/api/organizer/events' $applicant
+    $applicantId = (Invoke-Api GET '/api/auth/me' $applicant).id
+    $null = Invoke-Api PATCH "/api/admin/users/$applicantId/role" $admin @{ role = 'CUSTOMER' }
+    $null = Invoke-Api GET '/api/organizer/events' $applicant -ExpectedStatus 403
+    Write-Host 'PASS organizer application approved by admin, role change applies without signing in again'
+
     $voucherList = @(Invoke-Api GET '/api/admin/vouchers' $admin)
     Assert-That (($voucherList | Where-Object { $_.id -eq $voucher.id }).usedCount -eq 1) 'The voucher should be consumed once'
     $null = Invoke-Api POST '/api/bookings' $customer (New-BookingBody $standardId 1 $voucher.code) 409

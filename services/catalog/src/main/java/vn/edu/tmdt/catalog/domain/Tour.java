@@ -28,6 +28,8 @@ public class Tour {
     public List<String> excluded = new ArrayList<>();
     public Instant createdAt;
     public String status = "PENDING";
+    /** Why the admin rejected or took it down; shown to the organizer. */
+    public String reviewNote;
     public List<ScheduleDef> schedules = new ArrayList<>();
 
     public int quota() {

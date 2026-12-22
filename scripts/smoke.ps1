@@ -23,9 +23,12 @@ $recs = Invoke-RestMethod "$base/api/ai/recommendations?limit=4&interests=bi%E1%
 Write-Host "   recommendations=$($recs.data.Count)"
 $recs.data | Select-Object -First 3 type, title, reason | Format-Table -AutoSize
 
-Write-Host "5) Chat RAG (co citation)"
+Write-Host "5) Chat RAG (co citation) - tro ly AI can dang nhap"
+$login = @{ email = 'customer@demo.vn'; password = 'User@12345' } | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -ContentType 'application/json' -Body $login).data.accessToken
+$auth = @{ Authorization = "Bearer $token" }
 $body = @{ message = 'Tour Phu Quoc co bao gom ve may bay khong?' } | ConvertTo-Json
-$chat = Invoke-RestMethod -Method Post -Uri "$base/api/ai/chat" `
+$chat = Invoke-RestMethod -Method Post -Uri "$base/api/ai/chat" -Headers $auth `
     -ContentType 'application/json; charset=utf-8' `
     -Body ([Text.Encoding]::UTF8.GetBytes($body))
 Write-Host "   refused=$($chat.data.refused) citations=$($chat.data.citations.Count) provider=$($chat.data.provider)"
@@ -33,7 +36,7 @@ Write-Host "   $($chat.data.answer)"
 
 Write-Host "6) Chat ngoai pham vi phai tu choi"
 $off = @{ message = 'Hom nay thoi tiet Ha Noi the nao?' } | ConvertTo-Json
-$offAnswer = Invoke-RestMethod -Method Post -Uri "$base/api/ai/chat" `
+$offAnswer = Invoke-RestMethod -Method Post -Uri "$base/api/ai/chat" -Headers $auth `
     -ContentType 'application/json; charset=utf-8' `
     -Body ([Text.Encoding]::UTF8.GetBytes($off))
 Write-Host "   refused=$($offAnswer.data.refused)"

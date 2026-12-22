@@ -20,15 +20,14 @@ export default function Layout() {
     void revalidate()
   }, [pathname, revalidate])
 
+  // Each role sees only what it can use: customers buy, organizers sell, admins run the platform.
   const navItems = [
     { to: '/', label: 'Trang chủ', end: true },
     { to: '/events', label: 'Sự kiện' },
     { to: '/tours', label: 'Tour du lịch' },
     { to: '/chat', label: 'Trợ lý AI' },
-    ...(user ? [{ to: '/tickets', label: 'Vé của tôi' }] : []),
-    ...(user && (user.role === 'ORGANIZER' || user.role === 'ADMIN')
-      ? [{ to: '/organizer', label: 'Điều hành' }]
-      : []),
+    ...(user?.role === 'CUSTOMER' ? [{ to: '/tickets', label: 'Vé của tôi' }] : []),
+    ...(user?.role === 'ORGANIZER' ? [{ to: '/organizer', label: 'Kênh nhà tổ chức' }] : []),
     ...(user?.role === 'ADMIN' ? [{ to: '/admin', label: 'Quản trị' }] : []),
   ]
 
@@ -119,6 +118,15 @@ export default function Layout() {
                   {item.label}
                 </Link>
               ))}
+              {user && (
+                <Link
+                  to="/profile"
+                  onClick={() => setOpen(false)}
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Tài khoản ({user.fullName})
+                </Link>
+              )}
               {user ? (
                 <button
                   onClick={handleLogout}
@@ -160,14 +168,20 @@ export default function Layout() {
             <ul className="mt-3 space-y-2 text-slate-500">
               <li><Link to="/events" className="hover:text-brand-700">Sự kiện</Link></li>
               <li><Link to="/tours" className="hover:text-brand-700">Tour du lịch</Link></li>
-              <li><Link to="/register" className="hover:text-brand-700">Đăng bán cùng TicketGo</Link></li>
+              <li>
+                <Link to={user ? '/profile#ban-hang' : '/register'} className="hover:text-brand-700">
+                  Đăng bán cùng TicketGo
+                </Link>
+              </li>
             </ul>
           </div>
           <div>
             <p className="font-semibold text-slate-900">Hỗ trợ</p>
             <ul className="mt-3 space-y-2 text-slate-500">
               <li><Link to="/chat" className="hover:text-brand-700">Trợ lý AI 24/7</Link></li>
-              <li><Link to="/tickets" className="hover:text-brand-700">Tra cứu vé của tôi</Link></li>
+              {(!user || user.role === 'CUSTOMER') && (
+                <li><Link to="/tickets" className="hover:text-brand-700">Tra cứu vé của tôi</Link></li>
+              )}
               <li><Link to="/chat?q=Chính sách hủy đơn" className="hover:text-brand-700">Chính sách hủy đơn</Link></li>
             </ul>
           </div>

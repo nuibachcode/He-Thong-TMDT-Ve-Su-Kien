@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.tmdt.catalog.common.ApiResponse;
 import vn.edu.tmdt.catalog.domain.Venue;
@@ -31,14 +32,22 @@ public class AdminCatalogController {
         return ApiResponse.ok(catalog.pending());
     }
 
-    public record StatusRequest(String status) {
+    @GetMapping("/content")
+    public ApiResponse<List<CatalogService.AdminContent>> content(@RequestParam(required = false) String type,
+                                                                  @RequestParam(required = false) String status,
+                                                                  @RequestParam(required = false) String q) {
+        return ApiResponse.ok(catalog.adminContent(type, status, q));
+    }
+
+    /** {@code note} is required for REJECTED and HIDDEN: it tells the organizer what to fix. */
+    public record StatusRequest(String status, String note) {
     }
 
     @PatchMapping("/content/{type}/{id}/status")
     public ApiResponse<String> setStatus(@PathVariable String type, @PathVariable Long id,
                                          @RequestBody StatusRequest request) {
         return ApiResponse.ok("Đã cập nhật trạng thái",
-                catalog.setContentStatus(type, id, request.status()));
+                catalog.setContentStatus(type, id, request.status(), request.note()));
     }
 
     @GetMapping("/venues")

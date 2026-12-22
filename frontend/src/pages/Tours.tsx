@@ -1,9 +1,11 @@
+import CoverImage from '../components/CoverImage'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import ReviewSection from '../components/ReviewSection'
 import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getTour, listTours } from '../lib/api'
+import { roleLabel } from '../lib/labels'
 import { formatCurrency } from '../lib/format'
 
 // A schedule is closed from its departure day onwards, in Vietnam time (en-CA formats as YYYY-MM-DD).
@@ -51,7 +53,7 @@ export function Tours() {
             to={`/tours/${tour.slug}`}
             className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
           >
-            <img src={tour.coverImageUrl} alt={tour.title} className="h-40 w-full bg-slate-200 object-cover" loading="lazy" />
+            <CoverImage src={tour.coverImageUrl} alt={tour.title} className="h-40 w-full" />
             <div className="p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-brand-600">{tour.destination}</p>
               <h2 className="mt-1 line-clamp-2 font-semibold text-slate-900">{tour.title}</h2>
@@ -70,6 +72,8 @@ export function Tours() {
 export function TourDetail() {
   const { slug = '' } = useParams()
   const { user } = useAuth()
+  // Organizers and admins run the platform; only customer accounts buy tickets.
+  const staff = !!user && user.role !== 'CUSTOMER'
   const navigate = useNavigate()
   const [scheduleId, setScheduleId] = useState<number | null>(null)
   const [guests, setGuests] = useState(1)
@@ -124,7 +128,7 @@ export function TourDetail() {
       </Link>
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <img src={data.coverImageUrl} alt={data.title} className="h-64 w-full bg-slate-200 object-cover" />
+        <CoverImage src={data.coverImageUrl} alt={data.title} className="h-64 w-full" lazy={false} />
         <div className="p-6">
           <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{data.destination}</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">{data.title}</h1>
@@ -222,9 +226,14 @@ export function TourDetail() {
           )}
           {allDeparted && <p className="mt-3 text-sm text-amber-700">Tất cả lịch đã khởi hành, không thể đặt tour.</p>}
           {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
+          {staff && (
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              Bạn đang dùng tài khoản {roleLabel(user?.role).toLowerCase()}. Chỉ tài khoản khách hàng mới đặt vé được.
+            </p>
+          )}
           <button
             onClick={submit}
-            disabled={submitting || !schedule}
+            disabled={submitting || !schedule || staff}
             className="mt-4 w-full rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
           >
             {submitting ? 'Đang giữ chỗ...' : 'Đặt tour'}

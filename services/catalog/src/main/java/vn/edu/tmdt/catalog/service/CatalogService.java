@@ -64,11 +64,37 @@ public class CatalogService {
     }
 
     public record OrgEvent(Long id, String title, String slug, String status, String category,
-                           Instant startAt, int sold, int quota) {
+                           Instant startAt, int sold, int quota, String reviewNote) {
     }
 
     public record OrgTour(Long id, String title, String slug, String status, String destination,
-                          int durationDays, BigDecimal basePrice, int sold, int quota) {
+                          int durationDays, BigDecimal basePrice, int sold, int quota, String reviewNote) {
+    }
+
+    public record OrgTicketType(Long id, String name, BigDecimal price, int quota, int maxPerOrder, int sold) {
+    }
+
+    /** Everything the organizer's edit form needs, in the order updates are applied. */
+    public record OrgEventDetail(Long id, String title, String slug, String status, String reviewNote,
+                                 String category, String description, String coverImageUrl, String venueName,
+                                 String address, String city, Instant startAt, Instant endAt,
+                                 List<OrgTicketType> tickets) {
+    }
+
+    public record OrgSchedule(Long id, LocalDate departureDate, LocalDate returnDate, BigDecimal price,
+                              int seatsTotal, int sold) {
+    }
+
+    public record OrgTourDetail(Long id, String title, String slug, String status, String reviewNote,
+                                String destination, String departureCity, int durationDays, int durationNights,
+                                BigDecimal basePrice, String description, String coverImageUrl,
+                                List<String> highlights, List<String> included, List<String> excluded,
+                                List<OrgSchedule> schedules) {
+    }
+
+    /** One row of the admin's content list. */
+    public record AdminContent(Long id, String type, String title, String slug, String status, String reviewNote,
+                               Long organizerId, String place, Instant startsAt, Instant createdAt) {
     }
 
     public record PendingView(Long id, String title, String type, String status) {
@@ -206,9 +232,35 @@ public class CatalogService {
                     int totalSold = event.ticketTypes.stream()
                             .mapToInt(t -> sold.getOrDefault(t.id, 0)).sum();
                     return new OrgEvent(event.id, event.title, event.slug, event.status, event.category,
-                            event.startAt, totalSold, event.quota());
+                            event.startAt, totalSold, event.quota(), event.reviewNote);
                 })
                 .toList();
+    }
+
+    public OrgEventDetail organizerEvent(Long organizerId, Long id) {
+        Event event = events.findById(id)
+                .filter(found -> found.organizerId.equals(organizerId))
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"));
+        Map<Long, Integer> sold = inventory.sold("TICKET", event.ticketTypes.stream().map(t -> t.id).toList());
+        return new OrgEventDetail(event.id, event.title, event.slug, event.status, event.reviewNote, event.category,
+                event.description, event.coverImageUrl, event.venueName, event.address, event.city, event.startAt,
+                event.endAt, event.ticketTypes.stream()
+                        .map(t -> new OrgTicketType(t.id, t.name, t.price, t.quota, t.maxPerOrder,
+                                sold.getOrDefault(t.id, 0)))
+                        .toList());
+    }
+
+    public OrgTourDetail organizerTour(Long organizerId, Long id) {
+        Tour tour = tours.findById(id)
+                .filter(found -> found.organizerId.equals(organizerId))
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy tour"));
+        Map<Long, Integer> sold = inventory.sold("SCHEDULE", tour.schedules.stream().map(s -> s.id).toList());
+        return new OrgTourDetail(tour.id, tour.title, tour.slug, tour.status, tour.reviewNote, tour.destination,
+                tour.departureCity, tour.durationDays, tour.durationNights, tour.basePrice, tour.description,
+                tour.coverImageUrl, tour.highlights, tour.included, tour.excluded, tour.schedules.stream()
+                        .map(sc -> new OrgSchedule(sc.id, sc.departureDate, sc.returnDate, sc.price, sc.seatsTotal,
+                                sold.getOrDefault(sc.id, 0)))
+                        .toList());
     }
 
     public OrgEvent createEvent(Long organizerId, EventInput input) {
@@ -241,7 +293,7 @@ public class CatalogService {
         ensureEventStock(event);
         publishChanged("EVENT", event.id);
         return new OrgEvent(event.id, event.title, event.slug, event.status, event.category,
-                event.startAt, 0, event.quota());
+                event.startAt, 0, event.quota(), event.reviewNote);
     }
 
     public CreatedTour createTour(Long organizerId, TourInput input) {
@@ -289,7 +341,7 @@ public class CatalogService {
                     int totalSold = tour.schedules.stream()
                             .mapToInt(s -> sold.getOrDefault(s.id, 0)).sum();
                     return new OrgTour(tour.id, tour.title, tour.slug, tour.status, tour.destination,
-                            tour.durationDays, tour.basePrice, totalSold, tour.quota());
+                            tour.durationDays, tour.basePrice, totalSold, tour.quota(), tour.reviewNote);
                 })
                 .toList();
     }
@@ -359,9 +411,12 @@ public class CatalogService {
         }
         if ("PUBLISHED".equals(event.status) && !reviewedBefore.equals(reviewedValues(event))) {
             event.status = "PENDING";
-        } else if ("REJECTED".equals(event.status)) {
-            // Saving a rejected item is how the organizer resubmits it for review.
+        } else if ("REJECTED".equals(event.status) || "HIDDEN".equals(event.status)) {
+            // Saving a rejected or taken-down item is how the organizer resubmits it for review.
             event.status = "PENDING";
+        }
+        if ("PENDING".equals(event.status)) {
+            event.reviewNote = null;
         }
         // Ids are allocated only after every check passed, so a rejected request writes nothing.
         event.ticketTypes.stream().filter(def -> def.id == null)
@@ -373,7 +428,7 @@ public class CatalogService {
                 event.ticketTypes.stream().map(t -> t.id).toList());
         int totalSold = event.ticketTypes.stream().mapToInt(t -> sold.getOrDefault(t.id, 0)).sum();
         return new OrgEvent(event.id, event.title, event.slug, event.status, event.category,
-                event.startAt, totalSold, event.quota());
+                event.startAt, totalSold, event.quota(), event.reviewNote);
     }
 
     public String deleteEvent(Long organizerId, Long id) {
@@ -459,9 +514,12 @@ public class CatalogService {
         }
         if ("PUBLISHED".equals(tour.status) && !reviewedBefore.equals(reviewedValues(tour))) {
             tour.status = "PENDING";
-        } else if ("REJECTED".equals(tour.status)) {
-            // Saving a rejected item is how the organizer resubmits it for review.
+        } else if ("REJECTED".equals(tour.status) || "HIDDEN".equals(tour.status)) {
+            // Saving a rejected or taken-down item is how the organizer resubmits it for review.
             tour.status = "PENDING";
+        }
+        if ("PENDING".equals(tour.status)) {
+            tour.reviewNote = null;
         }
         tour.schedules.stream().filter(def -> def.id == null)
                 .forEach(def -> def.id = sequence.next("schedule"));
@@ -472,7 +530,7 @@ public class CatalogService {
                 tour.schedules.stream().map(s -> s.id).toList());
         int totalSold = tour.schedules.stream().mapToInt(s -> sold.getOrDefault(s.id, 0)).sum();
         return new OrgTour(tour.id, tour.title, tour.slug, tour.status, tour.destination,
-                tour.durationDays, tour.basePrice, totalSold, tour.quota());
+                tour.durationDays, tour.basePrice, totalSold, tour.quota(), tour.reviewNote);
     }
 
     public String deleteTour(Long organizerId, Long id) {
@@ -506,19 +564,62 @@ public class CatalogService {
         return result;
     }
 
-    public String setContentStatus(String type, Long id, String status) {
+    /** Every event and tour on the platform, newest first, optionally narrowed down. */
+    public List<AdminContent> adminContent(String type, String status, String query) {
+        String wantedStatus = blank(status) ? null : status.trim().toUpperCase();
+        String needle = blank(query) ? null : query.trim().toLowerCase();
+        List<AdminContent> result = new ArrayList<>();
+        if (blank(type) || "EVENT".equalsIgnoreCase(type)) {
+            events.findAll().forEach(event -> result.add(new AdminContent(event.id, "EVENT", event.title, event.slug,
+                    event.status, event.reviewNote, event.organizerId, event.city, event.startAt, event.createdAt)));
+        }
+        if (blank(type) || "TOUR".equalsIgnoreCase(type)) {
+            tours.findAll().forEach(tour -> result.add(new AdminContent(tour.id, "TOUR", tour.title, tour.slug,
+                    tour.status, tour.reviewNote, tour.organizerId, tour.destination,
+                    tour.schedules.stream().map(schedule -> schedule.departureDate)
+                            .filter(java.util.Objects::nonNull).min(LocalDate::compareTo)
+                            .map(date -> date.atStartOfDay(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toInstant())
+                            .orElse(null),
+                    tour.createdAt)));
+        }
+        return result.stream()
+                .filter(row -> wantedStatus == null || wantedStatus.equals(row.status()))
+                .filter(row -> needle == null || (row.title() != null && row.title().toLowerCase().contains(needle))
+                        || (needle != null && row.place() != null && row.place().toLowerCase().contains(needle)))
+                .sorted(java.util.Comparator.comparing(AdminContent::createdAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .toList();
+    }
+
+    /**
+     * Admin decision on an event or tour. PUBLISHED puts it on sale; REJECTED (still under review)
+     * and HIDDEN (taken down after publishing) need a reason the organizer can act on.
+     */
+    public String setContentStatus(String type, Long id, String status, String note) {
         String normalized = status == null ? "" : status.trim().toUpperCase();
-        if (!List.of("PUBLISHED", "REJECTED", "PENDING").contains(normalized)) {
+        if (!List.of("PUBLISHED", "REJECTED", "HIDDEN", "PENDING").contains(normalized)) {
             throw AppException.badRequest("Trạng thái không hợp lệ");
         }
+        String reason = blank(note) ? null : note.trim();
+        if (("REJECTED".equals(normalized) || "HIDDEN".equals(normalized)) && reason == null) {
+            throw AppException.badRequest("Vui lòng ghi lý do để nhà tổ chức biết cần sửa gì");
+        }
+        if (reason != null && reason.length() > 500) {
+            throw AppException.badRequest("Lý do tối đa 500 ký tự");
+        }
+        String storedNote = "PUBLISHED".equals(normalized) || "PENDING".equals(normalized) ? null : reason;
         if ("EVENT".equalsIgnoreCase(type)) {
             Event event = events.findById(id).orElseThrow(() -> AppException.notFound("Không tìm thấy sự kiện"));
+            requireDecidable(event.status);
             event.status = normalized;
+            event.reviewNote = storedNote;
             events.save(event);
             ensureEventStock(event);
         } else if ("TOUR".equalsIgnoreCase(type)) {
             Tour tour = tours.findById(id).orElseThrow(() -> AppException.notFound("Không tìm thấy tour"));
+            requireDecidable(tour.status);
             tour.status = normalized;
+            tour.reviewNote = storedNote;
             tours.save(tour);
             ensureTourStock(tour);
         } else {
@@ -526,6 +627,12 @@ public class CatalogService {
         }
         publishChanged(type.toUpperCase(), id);
         return normalized;
+    }
+
+    private static void requireDecidable(String current) {
+        if ("CANCELLED".equals(current)) {
+            throw AppException.conflict("Nội dung đã bị nhà tổ chức huỷ, không thể đổi trạng thái");
+        }
     }
 
     // ---------- INTERNAL ----------

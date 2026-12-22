@@ -49,6 +49,7 @@ docker compose down -v       # dừng và xoá volume (reset DB)
 | `customer@demo.vn` | `User@12345` | CUSTOMER |
 | `organizer@demo.vn` | `Org@12345` | ORGANIZER |
 | `admin@demo.vn` | `Admin@123` | ADMIN |
+| `doitac@demo.vn` | `Partner@123` | CUSTOMER, có yêu cầu làm nhà tổ chức đang chờ duyệt |
 
 Voucher demo: `WELCOME10` (giảm 10%, tối đa 300k), `TOUR500` (giảm 500k cho tour),
 `HETHONG` (mã hết hạn — dùng để demo lỗi).
@@ -95,15 +96,18 @@ Endpoint chính:
 
 | Method | Path | Ghi chú |
 |---|---|---|
-| POST | `/api/ai/chat` | `{sessionId?, message}` |
-| GET | `/api/ai/chat/{sessionId}/messages` | phiên của khách vãng lai bắt buộc đúng `X-Guest-Key` |
+| POST | `/api/ai/chat` | `{sessionId?, message}`, cần đăng nhập |
+| GET | `/api/ai/chat/sessions` | hội thoại của tôi: tiêu đề, thời gian |
+| GET | `/api/ai/chat/{sessionId}/messages` | chỉ chủ hội thoại |
+| DELETE | `/api/ai/chat/{sessionId}` | xoá hội thoại của tôi |
 | GET | `/api/ai/recommendations?limit&interests` | trộn sự kiện + tour |
 | GET/PUT | `/api/ai/interests` | cần đăng nhập |
-| POST | `/api/ai/feedback` | `{messageId, rating}` |
+| POST | `/api/ai/feedback` | `{messageId, rating, comment?}`, chỉ câu trả lời trong hội thoại của mình |
 | POST | `/api/ai/reindex` | ADMIN |
 | GET | `/api/ai/metrics` | ADMIN |
+| GET | `/api/ai/metrics/disliked` | ADMIN, câu trả lời bị 👎, không kèm người hỏi |
 | GET | `/api/ai/health` | trạng thái + provider + số chunk |
-| POST | `/api/organizer/ai/describe` | `{destination, days, interests}`, ORGANIZER hoặc ADMIN |
+| POST | `/api/organizer/ai/describe` | `{destination, days, interests}`, ORGANIZER |
 
 Ví dụ câu hỏi demo:
 
@@ -205,5 +209,6 @@ Còn có thể nâng cấp:
 - Header `X-User-*` chỉ do gateway gắn sau khi xác thực; client gửi lên sẽ bị xoá.
 - Gọi nội bộ giữa service ngoài luồng đặt vé: Gateway → Identity (trạng thái tài khoản), Catalog → Order (kiểm tra đã mua trước khi đánh giá), AI → Catalog (nội dung công bố).
 - Trên API cần đăng nhập, tài khoản bị khoá nhận 401; Identity không trả lời được thì nhận 503.
-- Guest chat dùng `X-Guest-Key` (UUID lưu localStorage) để giữ phiên và rate limit.
+- Gateway lấy vai trò hiện tại từ Identity ở mỗi request: duyệt nhà tổ chức, đổi vai trò, khoá tài khoản có hiệu lực ngay. Bảng phân quyền: `docs/12` mục 1.0.
+- Chat AI cần đăng nhập; mỗi hội thoại thuộc một tài khoản, rate limit theo tài khoản.
 - `.env` chứa Gemini key và không được commit; chỉ commit `.env.example`.

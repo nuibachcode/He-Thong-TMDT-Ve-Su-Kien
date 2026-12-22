@@ -51,10 +51,4 @@ public class AuthController {
         auth.changePassword(email, request);
         return ApiResponse.ok("Đã đổi mật khẩu", "ok");
     }
-
-    @PostMapping("/become-organizer")
-    public ApiResponse<AuthService.AuthView> becomeOrganizer(
-            @RequestHeader(value = "X-User-Email", required = false) String email) {
-        return ApiResponse.ok("Đã kích hoạt quyền nhà tổ chức", auth.becomeOrganizer(email));
-    }
 }

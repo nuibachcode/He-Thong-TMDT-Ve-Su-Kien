@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.tmdt.order.client.InventoryClient;
 import vn.edu.tmdt.order.common.ApiResponse;
+import vn.edu.tmdt.order.common.AppException;
 import vn.edu.tmdt.order.service.BookingService;
 
 @RestController
@@ -39,7 +40,12 @@ public class BookingController {
     @PostMapping
     public ApiResponse<BookingService.Summary> create(@Valid @RequestBody CreateRequest request,
                                                       @RequestHeader(value = "X-User-Id", required = false) Long userId,
-                                                      @RequestHeader(value = "X-User-Email", required = false) String email) {
+                                                      @RequestHeader(value = "X-User-Email", required = false) String email,
+                                                      @RequestHeader(value = "X-User-Role", required = false) String role) {
+        // The gateway already admits only customers; checked again so a direct call cannot bypass it.
+        if (role != null && !"CUSTOMER".equals(role)) {
+            throw AppException.forbidden("Chỉ tài khoản khách hàng mới đặt vé được");
+        }
         return ApiResponse.ok("Đã giữ chỗ thành công", bookings.create(userId, email, request.bookingType(),
                 request.items(), request.voucherCode(), request.contactName(), request.contactEmail(),
                 request.contactPhone(), request.note()));

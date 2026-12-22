@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../features/auth/auth-context'
-import { askAi, getChatMessages, getErrorMessage, listChatSessions, sendFeedback } from '../lib/api'
+import {
+  askAi,
+  deleteChatSession,
+  getChatMessages,
+  getErrorMessage,
+  listChatSessions,
+  sendFeedback,
+} from '../lib/api'
 import type { ChatSession, Citation } from '../lib/api'
+import { formatDateTime } from '../lib/format'
 import { itemTypeLabel } from '../lib/labels'
 
 type Message = {
@@ -14,6 +22,13 @@ type Message = {
   meta?: string
 }
 
+const WELCOME: Message = {
+  id: 'welcome',
+  role: 'assistant',
+  content:
+    'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách hủy vé hoặc so sánh các tour.',
+}
+
 const suggestions = [
   'Tour Đà Lạt 3 ngày và 4 ngày khác nhau thế nào?',
   'Tour đã thanh toán có hủy được không?',
@@ -21,22 +36,54 @@ const suggestions = [
 ]
 
 export default function Chat() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content:
-        'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách hủy vé hoặc so sánh các tour.',
-    },
-  ])
+  const { user, loading } = useAuth()
+  const location = useLocation()
+
+  if (loading) {
+    return <p className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-slate-500">Đang tải...</p>
+  }
+  if (!user) {
+    // The assistant keeps a history per account, so it needs to know who is asking.
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-brand-50 text-2xl">💬</div>
+        <h1 className="mt-4 text-2xl font-bold text-slate-900">Trợ lý AI của TicketGo</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Đăng nhập để hỏi về giá vé, lịch khởi hành, chính sách hủy và nhận gợi ý phù hợp. Các cuộc trò chuyện được lưu lại
+          trong tài khoản để bạn xem lại bất cứ lúc nào.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link
+            to="/login"
+            state={{ from: location.pathname + location.search }}
+            className="rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            Đăng nhập
+          </Link>
+          <Link
+            to="/register"
+            className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Tạo tài khoản
+          </Link>
+        </div>
+      </div>
+    )
+  }
+  return <ChatRoom isAdmin={user.role === 'ADMIN'} />
+}
+
+function ChatRoom({ isAdmin }: { isAdmin: boolean }) {
+  const [messages, setMessages] = useState<Message[]>([WELCOME])
   const [input, setInput] = useState('')
   const [sessionId, setSessionId] = useState<number | undefined>()
   const [sessions, setSessions] = useState<ChatSession[]>([])
-  const [loading, setLoading] = useState(false)
+  const [votes, setVotes] = useState<Record<number, number>>({})
+  const [thinking, setThinking] = useState(false)
   const [error, setError] = useState('')
-  const { user } = useAuth()
   const [params] = useSearchParams()
   const askedFromLink = useRef(false)
+  const bottom = useRef<HTMLDivElement>(null)
 
   const refreshSessions = () => {
     listChatSessions()
@@ -47,6 +94,10 @@ export default function Chat() {
   useEffect(() => {
     refreshSessions()
   }, [])
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' })
+  }, [messages, thinking])
 
   const loadSession = async (id: number) => {
     setError('')
@@ -68,23 +119,28 @@ export default function Chat() {
 
   const startNew = () => {
     setSessionId(undefined)
-    setMessages([
-      {
-        id: 'welcome',
-        role: 'assistant',
-        content:
-          'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách hủy vé hoặc so sánh các tour.',
-      },
-    ])
+    setError('')
+    setMessages([WELCOME])
+  }
+
+  const remove = async (id: number) => {
+    if (!window.confirm('Xoá cuộc trò chuyện này? Bạn sẽ không xem lại được nữa.')) return
+    try {
+      await deleteChatSession(id)
+      if (id === sessionId) startNew()
+      refreshSessions()
+    } catch (err) {
+      setError(getErrorMessage(err))
+    }
   }
 
   const send = async (text: string) => {
     const question = text.trim()
-    if (!question || loading) return
+    if (!question || thinking) return
     setInput('')
     setError('')
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', content: question }])
-    setLoading(true)
+    setThinking(true)
     try {
       const result = await askAi(question, sessionId)
       setSessionId(result.sessionId)
@@ -98,16 +154,15 @@ export default function Chat() {
           citations: result.citations,
           messageId: result.messageId,
           // Model and timing are only useful to the admin who watches AI quality.
-          meta:
-            user?.role === 'ADMIN'
-              ? `${result.provider} · ${result.latencyMs} ms${result.fallback ? ' · dự phòng' : ''}`
-              : undefined,
+          meta: isAdmin
+            ? `${result.provider} · ${result.latencyMs} ms${result.fallback ? ' · dự phòng' : ''}`
+            : undefined,
         },
       ])
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
-      setLoading(false)
+      setThinking(false)
     }
   }
 
@@ -121,132 +176,153 @@ export default function Chat() {
   }, [params])
 
   const vote = async (messageId: number, rating: number) => {
+    const comment =
+      rating < 0 ? window.prompt('Câu trả lời chưa đúng ở đâu? (không bắt buộc)')?.trim() || undefined : undefined
     try {
-      await sendFeedback(messageId, rating)
-    } catch {
-      // bo qua loi danh gia
+      await sendFeedback(messageId, rating, comment)
+      setVotes((prev) => ({ ...prev, [messageId]: rating }))
+    } catch (err) {
+      setError(getErrorMessage(err))
     }
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 lg:grid-cols-[260px_1fr]">
+      <aside className="order-2 lg:order-1">
+        <button
+          type="button"
+          onClick={startNew}
+          className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+        >
+          + Cuộc trò chuyện mới
+        </button>
+        <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-400">Lịch sử</p>
+        <ul className="mt-2 max-h-[60vh] space-y-1 overflow-y-auto">
+          {sessions.length === 0 && <li className="text-sm text-slate-500">Chưa có cuộc trò chuyện nào.</li>}
+          {sessions.map((s) => (
+            <li key={s.id} className="group flex items-start gap-1">
+              <button
+                onClick={() => loadSession(s.id)}
+                className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-sm transition ${
+                  s.id === sessionId ? 'bg-brand-50 text-brand-800' : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span className="block truncate font-medium">{s.title}</span>
+                <span className="block text-xs text-slate-400">{formatDateTime(s.updatedAt)}</span>
+              </button>
+              <button
+                onClick={() => remove(s.id)}
+                aria-label={`Xoá cuộc trò chuyện ${s.title}`}
+                title="Xoá"
+                className="mt-1 rounded-lg px-2 py-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <section className="order-1 flex min-w-0 flex-col lg:order-2">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Trợ lý AI</h1>
           <p className="mt-1 text-sm text-slate-600">
             Hỏi về giá vé, lịch khởi hành hay chính sách hủy. Câu trả lời luôn kèm nguồn để bạn kiểm tra.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {sessions.length > 0 && (
-            <select
-              value={sessionId ?? ''}
-              onChange={(e) => (e.target.value ? loadSession(Number(e.target.value)) : startNew())}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700"
-            >
-              <option value="">Phiên hiện tại</option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  Hội thoại #{s.id}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            onClick={startNew}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            + Hội thoại mới
-          </button>
-        </div>
-      </div>
 
-      <div className="mt-5 flex-1 space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
-        {messages.map((message) => (
-          <div key={message.id} className={message.role === 'user' ? 'text-right' : ''}>
-            <div
-              className={`inline-block max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-2 text-sm ${
-                message.role === 'user' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-800'
-              }`}
-            >
-              {message.content}
-            </div>
+        <div className="mt-5 min-h-[360px] flex-1 space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+          {messages.map((message) => (
+            <div key={message.id} className={message.role === 'user' ? 'text-right' : ''}>
+              <div
+                className={`inline-block max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-2 text-left text-sm ${
+                  message.role === 'user' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-800'
+                }`}
+              >
+                {message.content}
+              </div>
 
-            {message.citations && message.citations.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {message.citations.map((citation) =>
-                  citation.url ? (
-                    <Link
-                      key={`${citation.sourceType}-${citation.sourceId}-${citation.title}`}
-                      to={citation.url}
-                      title={`Độ tương đồng ${citation.score}`}
-                      className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-100 hover:bg-brand-100"
-                    >
-                      {itemTypeLabel(citation.sourceType)}: {citation.title} →
-                    </Link>
+              {message.citations && message.citations.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {message.citations.map((citation) =>
+                    citation.url ? (
+                      <Link
+                        key={`${citation.sourceType}-${citation.sourceId}-${citation.title}`}
+                        to={citation.url}
+                        className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-100 hover:bg-brand-100"
+                      >
+                        {itemTypeLabel(citation.sourceType)}: {citation.title} →
+                      </Link>
+                    ) : (
+                      <span
+                        key={`${citation.sourceType}-${citation.sourceId}-${citation.title}`}
+                        className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 ring-1 ring-slate-200"
+                      >
+                        {itemTypeLabel(citation.sourceType)}: {citation.title}
+                      </span>
+                    ),
+                  )}
+                </div>
+              )}
+
+              {message.role === 'assistant' && message.messageId && (
+                <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
+                  {message.meta && <span>{message.meta}</span>}
+                  {votes[message.messageId] ? (
+                    <span className="text-slate-400">Cảm ơn bạn đã đánh giá</span>
                   ) : (
-                    <span
-                      key={`${citation.sourceType}-${citation.sourceId}-${citation.title}`}
-                      className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 ring-1 ring-slate-200"
-                      title={`Độ tương đồng ${citation.score}`}
-                    >
-                      {itemTypeLabel(citation.sourceType)}: {citation.title}
-                    </span>
-                  ),
-                )}
-              </div>
-            )}
+                    <>
+                      <button onClick={() => vote(message.messageId as number, 1)} className="hover:text-emerald-600">
+                        👍 Hữu ích
+                      </button>
+                      <button onClick={() => vote(message.messageId as number, -1)} className="hover:text-rose-600">
+                        👎 Chưa đúng
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+          {thinking && <p className="text-sm text-slate-500">Trợ lý đang tìm trong dữ liệu...</p>}
+          {error && <p className="text-sm text-rose-600">{error}</p>}
+          <div ref={bottom} />
+        </div>
 
-            {message.role === 'assistant' && message.messageId && (
-              <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-                {message.meta && <span>{message.meta}</span>}
-                <button onClick={() => vote(message.messageId as number, 1)} className="hover:text-emerald-600">
-                  👍 Hữu ích
-                </button>
-                <button onClick={() => vote(message.messageId as number, -1)} className="hover:text-rose-600">
-                  👎
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-        {loading && <p className="text-sm text-slate-500">Trợ lý đang tìm trong dữ liệu...</p>}
-        {error && <p className="text-sm text-rose-600">{error}</p>}
-      </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {suggestions.map((suggestion) => (
+            <button
+              key={suggestion}
+              onClick={() => send(suggestion)}
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {suggestions.map((suggestion) => (
-          <button
-            key={suggestion}
-            onClick={() => send(suggestion)}
-            className="rounded-full border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
-          >
-            {suggestion}
-          </button>
-        ))}
-      </div>
-
-      <form
-        className="mt-3 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          send(input)
-        }}
-      >
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Hỏi về tour, vé, chính sách..."
-          className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-brand-500"
-        />
-        <button
-          disabled={loading}
-          className="rounded-xl bg-brand-600 px-5 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send(input)
+          }}
         >
-          Gửi
-        </button>
-      </form>
+          <input
+            value={input}
+            maxLength={1000}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Hỏi về tour, vé, chính sách..."
+            className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-brand-500"
+          />
+          <button
+            disabled={thinking}
+            className="rounded-xl bg-brand-600 px-5 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+          >
+            Gửi
+          </button>
+        </form>
+      </section>
     </div>
   )
 }

@@ -24,6 +24,8 @@ public class Event {
     public java.time.Instant endAt;
     public java.time.Instant createdAt;
     public String status = "PENDING";
+    /** Why the admin rejected or took it down; shown to the organizer. */
+    public String reviewNote;
     public List<TicketTypeDef> ticketTypes = new ArrayList<>();
 
     public BigDecimal minPrice() {

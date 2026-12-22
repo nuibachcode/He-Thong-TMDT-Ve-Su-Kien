@@ -25,6 +25,10 @@ public class AppException extends RuntimeException {
         return new AppException(HttpStatus.CONFLICT, "CONFLICT", message);
     }
 
+    public static AppException forbidden(String message) {
+        return new AppException(HttpStatus.FORBIDDEN, "FORBIDDEN", message);
+    }
+
     public static AppException unauthorized(String message) {
         return new AppException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", message);
     }

@@ -1,12 +1,20 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { StatusBadge, inputClass } from '../components/ui'
 import { useAuth } from '../features/auth/auth-context'
-import { becomeOrganizer, changePassword, getErrorMessage, updateProfile } from '../lib/api'
-import { roleLabel } from '../lib/labels'
+import {
+  changePassword,
+  getErrorMessage,
+  getMyOrganizerRequest,
+  submitOrganizerRequest,
+  updateProfile,
+} from '../lib/api'
+import { formatDateTime } from '../lib/format'
+import { requestStatusLabel, roleLabel } from '../lib/labels'
 
 export default function Profile() {
-  const { user, setAuth, refresh } = useAuth()
+  const { user, refresh } = useAuth()
   // null means "not edited": show the stored value, which may arrive after the first render.
   const [editedFullName, setFullName] = useState<string | null>(null)
   const [editedPhone, setPhone] = useState<string | null>(null)
@@ -33,16 +41,6 @@ export default function Profile() {
       setCurrentPassword('')
       setNewPassword('')
       setMessage('Đã đổi mật khẩu thành công.')
-      setError('')
-    },
-    onError: (err) => setError(getErrorMessage(err)),
-  })
-
-  const upgrade = useMutation({
-    mutationFn: becomeOrganizer,
-    onSuccess: (auth) => {
-      setAuth(auth)
-      setMessage('Tài khoản đã được kích hoạt quyền Nhà tổ chức.')
       setError('')
     },
     onError: (err) => setError(getErrorMessage(err)),
@@ -78,6 +76,7 @@ export default function Profile() {
             <label className="block text-xs text-slate-500">Họ và tên</label>
             <input
               value={fullName}
+              autoComplete="name"
               maxLength={120}
               onChange={(e) => setFullName(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -87,6 +86,8 @@ export default function Profile() {
             <label className="block text-xs text-slate-500">Số điện thoại</label>
             <input
               value={phone}
+              type="tel"
+              autoComplete="tel"
               maxLength={20}
               onChange={(e) => setPhone(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -109,6 +110,7 @@ export default function Profile() {
             <label className="block text-xs text-slate-500">Mật khẩu hiện tại</label>
             <input
               type="password"
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -118,6 +120,7 @@ export default function Profile() {
             <label className="block text-xs text-slate-500">Mật khẩu mới (tối thiểu 8 ký tự)</label>
             <input
               type="password"
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -133,21 +136,133 @@ export default function Profile() {
         </button>
       </section>
 
-      {user.role === 'CUSTOMER' && (
-        <section className="rounded-2xl border border-brand-100 bg-brand-50 p-6">
-          <h2 className="font-semibold text-brand-900">Trở thành Nhà tổ chức</h2>
-          <p className="mt-1 text-sm text-brand-800">
-            Kích hoạt quyền Nhà tổ chức để tự đăng bán sự kiện, tour du lịch, theo dõi doanh thu và soát vé QR.
+      {user.role === 'CUSTOMER' && <OrganizerApplication defaultPhone={user.phone ?? ''} />}
+
+      {user.role === 'ORGANIZER' && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="font-semibold text-slate-900">Kênh nhà tổ chức</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Đăng sự kiện, tour, theo dõi đơn đặt vé và soát vé tại{' '}
+            <Link to="/organizer" className="font-medium text-brand-700 hover:underline">
+              Kênh nhà tổ chức
+            </Link>
+            . Tài khoản nhà tổ chức không dùng để mua vé; hãy dùng một tài khoản khách hàng khi bạn muốn mua.
           </p>
-          <button
-            onClick={() => upgrade.mutate()}
-            disabled={upgrade.isPending}
-            className="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white"
-          >
-            {upgrade.isPending ? 'Đang kích hoạt...' : 'Kích hoạt quyền Nhà tổ chức'}
-          </button>
         </section>
       )}
     </div>
+  )
+}
+
+/** A customer applies to sell; an admin approves it, then the organizer workspace unlocks. */
+function OrganizerApplication({ defaultPhone }: { defaultPhone: string }) {
+  const client = useQueryClient()
+  const { revalidate } = useAuth()
+  const request = useQuery({ queryKey: ['my-organizer-request'], queryFn: getMyOrganizerRequest })
+  const [form, setForm] = useState({ organizationName: '', phone: defaultPhone, description: '' })
+  const [error, setError] = useState('')
+
+  const submit = useMutation({
+    mutationFn: () => submitOrganizerRequest(form),
+    onSuccess: () => {
+      setError('')
+      client.invalidateQueries({ queryKey: ['my-organizer-request'] })
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const latest = request.data
+  const canApply = !latest || latest.status === 'REJECTED'
+
+  return (
+    <section id="ban-hang" className="rounded-2xl border border-brand-100 bg-brand-50 p-6">
+      <h2 className="font-semibold text-brand-900">Đăng bán cùng TicketGo</h2>
+      <p className="mt-1 text-sm text-brand-800">
+        Bạn tổ chức sự kiện hoặc kinh doanh tour? Gửi thông tin đơn vị, đội ngũ TicketGo sẽ xét duyệt trong 1–2 ngày làm việc.
+        Sau khi được duyệt, bạn có thể đăng sự kiện, tour, xem đơn đặt vé và soát vé QR.
+      </p>
+
+      {latest && (
+        <div className="mt-4 rounded-xl bg-white p-4 text-sm ring-1 ring-brand-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-slate-900">{latest.organizationName}</span>
+            <StatusBadge status={latest.status} label={requestStatusLabel(latest.status)} />
+            <span className="text-xs text-slate-500">Gửi lúc {formatDateTime(latest.createdAt)}</span>
+          </div>
+          {latest.status === 'PENDING' && (
+            <p className="mt-2 text-slate-600">Yêu cầu đang chờ xét duyệt. Bạn sẽ thấy “Kênh nhà tổ chức” trên menu ngay khi được duyệt.</p>
+          )}
+          {latest.status === 'APPROVED' && (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <p className="text-slate-600">Yêu cầu đã được duyệt.</p>
+              <button
+                onClick={() => void revalidate()}
+                className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+              >
+                Mở kênh nhà tổ chức
+              </button>
+            </div>
+          )}
+          {latest.status === 'REJECTED' && (
+            <p className="mt-2 text-rose-700">
+              Lý do: {latest.reviewNote ?? 'Không có'}. Bạn có thể bổ sung thông tin và gửi lại.
+            </p>
+          )}
+        </div>
+      )}
+
+      {canApply && !request.isLoading && (
+        <form
+          className="mt-4 grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit.mutate()
+          }}
+        >
+          <label className="block text-sm sm:col-span-1">
+            <span className="text-xs text-brand-900">Tên đơn vị / thương hiệu</span>
+            <input
+              required
+              maxLength={160}
+              autoComplete="organization"
+              value={form.organizationName}
+              onChange={(e) => setForm({ ...form, organizationName: e.target.value })}
+              className={`mt-1 ${inputClass}`}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-xs text-brand-900">Số điện thoại liên hệ</span>
+            <input
+              required
+              maxLength={20}
+              type="tel"
+              autoComplete="tel"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              className={`mt-1 ${inputClass}`}
+            />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            <span className="text-xs text-brand-900">Giới thiệu ngắn (loại sự kiện/tour, kinh nghiệm)</span>
+            <textarea
+              rows={3}
+              maxLength={1000}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className={`mt-1 ${inputClass}`}
+            />
+          </label>
+          {error && <p className="text-sm text-rose-700 sm:col-span-2">{error}</p>}
+          <div className="sm:col-span-2">
+            <button
+              disabled={submit.isPending}
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+            >
+              {submit.isPending ? 'Đang gửi...' : latest ? 'Gửi lại yêu cầu' : 'Gửi yêu cầu'}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   )
 }

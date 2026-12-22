@@ -50,7 +50,7 @@ public class InventoryService {
     }
 
     public record TicketView(Long ticketId, String itemName, int quantity, String qrPngBase64,
-                             Instant checkedInAt) {
+                             Instant checkedInAt, Long organizerId) {
     }
 
     public record OrganizerStat(long sold, long quota) {
@@ -200,7 +200,7 @@ public class InventoryService {
     public List<TicketView> tickets(String bookingCode) {
         return tickets.findByBookingCodeOrderByIdAsc(bookingCode).stream()
                 .map(ticket -> new TicketView(ticket.id, ticket.itemName, ticket.quantity,
-                        qr.pngBase64(ticket.qrPayload, 260), ticket.checkedInAt))
+                        qr.pngBase64(ticket.qrPayload, 260), ticket.checkedInAt, ticket.organizerId))
                 .toList();
     }
 

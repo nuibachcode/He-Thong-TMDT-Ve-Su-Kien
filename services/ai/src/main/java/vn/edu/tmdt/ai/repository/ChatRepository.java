@@ -1,7 +1,6 @@
 package vn.edu.tmdt.ai.repository;
 
 import java.time.OffsetDateTime;
-import java.util.List;
 import io.r2dbc.spi.Row;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.r2dbc.core.DatabaseClient.GenericExecuteSpec;
@@ -34,38 +33,85 @@ public class ChatRepository {
         return spec.map((row, meta) -> row.get("id", Long.class)).one();
     }
 
-    public Flux<ChatSessionRow> findSessions(Long userId, String guestKey) {
-        if (userId != null) {
-            return db.sql("""
-                    SELECT id, user_id, guest_key
-                    FROM chat_sessions
-                    WHERE user_id = :userId
-                    ORDER BY last_message_at DESC NULLS LAST, id DESC
-                    LIMIT 20
-                    """)
-                    .bind("userId", userId)
-                    .map((row, meta) -> new ChatSessionRow(
-                            row.get("id", Long.class),
-                            row.get("user_id", Long.class),
-                            row.get("guest_key", String.class)))
-                    .all();
+    /** A user's conversations, newest first, titled by their first question. */
+    public Flux<SessionSummary> findSessions(Long userId) {
+        return db.sql("""
+                SELECT s.id,
+                       coalesce(s.last_message_at, s.created_at) AS updated_at,
+                       (SELECT m.content FROM chat_messages m
+                         WHERE m.session_id = s.id AND m.role = 'USER'
+                         ORDER BY m.created_at ASC, m.id ASC LIMIT 1) AS title,
+                       (SELECT count(*) FROM chat_messages m WHERE m.session_id = s.id) AS messages
+                FROM chat_sessions s
+                WHERE s.user_id = :userId
+                  AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.id)
+                ORDER BY updated_at DESC, s.id DESC
+                LIMIT 50
+                """)
+                .bind("userId", userId)
+                .map((row, meta) -> new SessionSummary(
+                        row.get("id", Long.class),
+                        title(row.get("title", String.class)),
+                        row.get("updated_at", OffsetDateTime.class),
+                        row.get("messages", Long.class)))
+                .all();
+    }
+
+    public Mono<Long> deleteSession(Long sessionId) {
+        return db.sql("DELETE FROM chat_sessions WHERE id = :id")
+                .bind("id", sessionId)
+                .fetch()
+                .rowsUpdated();
+    }
+
+    /** The session an assistant answer belongs to; empty for unknown ids and for user messages. */
+    public Mono<ChatSessionRow> findSessionOfAnswer(Long messageId) {
+        return db.sql("""
+                SELECT s.id, s.user_id, s.guest_key
+                FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
+                WHERE m.id = :id AND m.role = 'ASSISTANT'
+                """)
+                .bind("id", messageId)
+                .map((row, meta) -> new ChatSessionRow(
+                        row.get("id", Long.class),
+                        row.get("user_id", Long.class),
+                        row.get("guest_key", String.class)))
+                .one();
+    }
+
+    /**
+     * Answers users marked as unhelpful, for the admin to improve the knowledge base. Who asked
+     * is deliberately left out: admins see what went wrong, not whose conversation it was.
+     */
+    public Flux<DislikedAnswer> dislikedAnswers(int limit) {
+        return db.sql("""
+                SELECT f.id, f.comment, f.created_at, a.content AS answer, a.provider, a.fallback,
+                       (SELECT q.content FROM chat_messages q
+                         WHERE q.session_id = a.session_id AND q.role = 'USER' AND q.id < a.id
+                         ORDER BY q.id DESC LIMIT 1) AS question
+                FROM ai_feedback f JOIN chat_messages a ON a.id = f.message_id
+                WHERE f.rating = -1
+                ORDER BY f.created_at DESC
+                LIMIT :limit
+                """)
+                .bind("limit", limit)
+                .map((row, meta) -> new DislikedAnswer(
+                        row.get("id", Long.class),
+                        row.get("question", String.class),
+                        row.get("answer", String.class),
+                        row.get("comment", String.class),
+                        row.get("provider", String.class),
+                        Boolean.TRUE.equals(row.get("fallback", Boolean.class)),
+                        row.get("created_at", OffsetDateTime.class)))
+                .all();
+    }
+
+    static String title(String firstQuestion) {
+        if (firstQuestion == null || firstQuestion.isBlank()) {
+            return "Cuộc trò chuyện mới";
         }
-        if (guestKey != null && !guestKey.isBlank()) {
-            return db.sql("""
-                    SELECT id, user_id, guest_key
-                    FROM chat_sessions
-                    WHERE user_id IS NULL AND guest_key = :guestKey
-                    ORDER BY last_message_at DESC NULLS LAST, id DESC
-                    LIMIT 20
-                    """)
-                    .bind("guestKey", guestKey)
-                    .map((row, meta) -> new ChatSessionRow(
-                            row.get("id", Long.class),
-                            row.get("user_id", Long.class),
-                            row.get("guest_key", String.class)))
-                    .all();
-        }
-        return Flux.empty();
+        String oneLine = firstQuestion.strip().replaceAll("\\s+", " ");
+        return oneLine.length() <= 60 ? oneLine : oneLine.substring(0, 57).stripTrailing() + "...";
     }
 
     public Mono<ChatSessionRow> findSession(Long sessionId) {
@@ -137,7 +183,14 @@ public class ChatRepository {
                 .then();
     }
 
+    /** One rating per user and answer: rating again replaces the earlier one. */
     public Mono<Void> addFeedback(Long messageId, Long userId, int rating, String comment) {
+        Mono<Long> previous = userId == null ? Mono.just(0L)
+                : db.sql("DELETE FROM ai_feedback WHERE message_id = :messageId AND user_id = :userId")
+                        .bind("messageId", messageId)
+                        .bind("userId", userId)
+                        .fetch()
+                        .rowsUpdated();
         GenericExecuteSpec spec = db.sql("""
                 INSERT INTO ai_feedback (message_id, user_id, rating, comment, created_at)
                 VALUES (:messageId, :userId, :rating, :comment, :createdAt)
@@ -148,7 +201,7 @@ public class ChatRepository {
         spec = userId == null ? spec.bindNull("userId", Long.class) : spec.bind("userId", userId);
         spec = comment == null || comment.isBlank()
                 ? spec.bindNull("comment", String.class) : spec.bind("comment", comment);
-        return spec.fetch().rowsUpdated().then();
+        return previous.then(spec.fetch().rowsUpdated()).then();
     }
 
     public Mono<AiMetrics> metrics() {
@@ -191,6 +244,13 @@ public class ChatRepository {
 
     private static double number(Object value) {
         return value instanceof Number n ? n.doubleValue() : 0.0;
+    }
+
+    public record SessionSummary(Long id, String title, OffsetDateTime updatedAt, Long messages) {
+    }
+
+    public record DislikedAnswer(Long id, String question, String answer, String comment, String provider,
+                                 boolean fallback, OffsetDateTime createdAt) {
     }
 
     public record AiMetrics(long questions, long answers, long fallback, long refused,

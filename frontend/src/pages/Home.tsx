@@ -1,3 +1,4 @@
+import CoverImage from '../components/CoverImage'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -173,12 +174,7 @@ export default function Home() {
               className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <div className="relative">
-                <img
-                  src={item.coverImageUrl}
-                  alt={item.title}
-                  className="h-32 w-full bg-slate-200 object-cover"
-                  loading="lazy"
-                />
+                <CoverImage src={item.coverImageUrl} alt={item.title} className="h-32 w-full" />
                 <span className="absolute left-3 top-3 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
                   {itemTypeLabel(item.type)}
                 </span>

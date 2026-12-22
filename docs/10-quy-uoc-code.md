@@ -49,7 +49,7 @@ Quy tắc:
   `CONFLICT`, `RATE_LIMITED`, `INTERNAL_ERROR`.
 - Thời gian ISO-8601; tiền VND dạng số thập phân.
 - API công khai: `/api/public/**`, `/api/auth/login`, `/api/auth/register`,
-  `/api/ai/chat`, `/api/ai/recommendations`.
+  `/api/ai/recommendations`, `/api/ai/health`. Còn lại cần đăng nhập; quyền theo vai trò xem `docs/12` mục 1.0.
 
 ## 4. JWT
 
@@ -58,7 +58,7 @@ Quy tắc:
 - Gateway xác thực và gắn `X-User-Id`, `X-User-Email`, `X-User-Role` cho service sau.
 - Không tin header `X-User-*` do client gửi; gateway luôn xoá trước khi gắn lại.
 - Gateway hỏi identity (`GET /internal/users/{id}/active`) với mỗi request có token. Trên API cần đăng nhập: tài khoản bị khoá hoặc không tồn tại trả 401, không xác minh được trả 503. Trên API công khai thì coi là khách vãng lai.
-- Guest chat dùng `X-Guest-Key` (UUID sinh ở frontend) để giữ phiên. Đọc hoặc chat tiếp trong phiên của khách bắt buộc gửi đúng `X-Guest-Key`, thiếu hoặc sai trả 403. Phiên của người đã đăng nhập chỉ chủ phiên truy cập được.
+- Chat AI bắt buộc đăng nhập (gateway trả 401 cho khách vãng lai). Mỗi phiên chat thuộc một tài khoản; chỉ chủ phiên đọc, chấm điểm hoặc xoá được.
 
 ## 5. Database
 

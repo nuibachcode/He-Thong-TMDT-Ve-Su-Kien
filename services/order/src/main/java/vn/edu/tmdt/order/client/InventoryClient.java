@@ -37,7 +37,7 @@ public class InventoryClient {
     }
 
     public record TicketView(Long ticketId, String itemName, int quantity, String qrPngBase64,
-                             Instant checkedInAt) {
+                             Instant checkedInAt, Long organizerId) {
     }
 
     public record OrganizerStat(long sold, long quota) {

@@ -4,6 +4,26 @@ Tổng hợp từ mã nguồn ngày 10/12/2026. Backend đã được kiểm th�
 
 ## Phần 1. Chức năng
 
+### 1.0 Phân quyền theo vai trò
+
+Gateway kiểm tra quyền ở mỗi request và hỏi identity vai trò **hiện tại** của tài khoản (không tin vai trò ghi trong token), nên admin duyệt nhà tổ chức, đổi vai trò hay khoá tài khoản thì có hiệu lực ngay ở request kế tiếp, không cần đăng nhập lại. Mỗi service vẫn tự kiểm tra quyền sở hữu (đơn của ai, nội dung của ai).
+
+| Chức năng | Khách vãng lai | Khách hàng | Nhà tổ chức | Quản trị |
+| --- | --- | --- | --- | --- |
+| Xem, tìm sự kiện/tour, đánh giá, gợi ý | ✓ | ✓ | ✓ | ✓ |
+| Chat với trợ lý AI, lịch sử theo tài khoản | ✗ (mời đăng nhập) | ✓ | ✓ | ✓ |
+| Đặt vé, thanh toán, huỷ đơn, xem vé QR | ✗ | ✓ | ✗ | ✗ |
+| Đánh giá sau khi mua | ✗ | ✓ | ✗ | ✗ |
+| Gửi yêu cầu trở thành nhà tổ chức | ✗ | ✓ | – | – |
+| Tạo, sửa, huỷ sự kiện/tour của mình | ✗ | ✗ | ✓ | ✗ |
+| Xem đơn đặt nội dung của mình (tên, SĐT, email người đặt, vé, trạng thái soát) | ✗ | ✗ | ✓ | ✗ |
+| Soát vé (chỉ vé nội dung của mình) | ✗ | ✗ | ✓ | ✗ |
+| Duyệt yêu cầu nhà tổ chức, khoá/mở, đổi vai trò người dùng | ✗ | ✗ | ✗ | ✓ |
+| Duyệt, từ chối (kèm lý do), gỡ nội dung | ✗ | ✗ | ✗ | ✓ |
+| Xem mọi đơn hàng, voucher, địa điểm, thống kê, chất lượng AI | ✗ | ✗ | ✗ | ✓ |
+
+Nhà tổ chức và quản trị viên không mua vé: muốn mua thì dùng một tài khoản khách hàng. Quản trị viên không đọc được hội thoại của người dùng, chỉ xem số liệu tổng và các câu trả lời bị chấm 👎 (không kèm người hỏi).
+
 ### 1.1 Khách vãng lai (chưa đăng nhập)
 
 | Chức năng | Trang | API |
@@ -15,7 +35,7 @@ Tổng hợp từ mã nguồn ngày 10/12/2026. Backend đã được kiểm th�
 | Chi tiết tour: lịch khởi hành, số chỗ còn, bao gồm/không bao gồm | `/tours/:slug` | `GET /api/public/tours/{slug}` |
 | Xem đánh giá sự kiện/tour | trang chi tiết | `GET /api/public/reviews` |
 | Gợi ý theo sở thích hoặc độ phổ biến | `/` | `GET /api/ai/recommendations` |
-| Chat với trợ lý AI, xem lại hội thoại, chấm 👍/👎 | `/chat` | `/api/ai/chat`, `/api/ai/feedback` |
+| Trang trợ lý AI hiển thị lời mời đăng nhập | `/chat` | (API chat trả 401 khi chưa đăng nhập) |
 
 ### 1.2 Khách hàng
 
@@ -28,17 +48,21 @@ Tổng hợp từ mã nguồn ngày 10/12/2026. Backend đã được kiểm th�
 | Vé của tôi (`/tickets`) | Danh sách đơn, xem vé QR kèm ticket ID và trạng thái soát, huỷ đơn |
 | Điều kiện huỷ | Đơn `PENDING` huỷ được. Đơn `CONFIRMED` không huỷ được khi đã diễn ra (trừ khi sự kiện/tour đã `CANCELLED`) hoặc có vé đã soát. Không hoàn tiền thật |
 | Đánh giá | Chỉ người có đơn `CONFIRMED` của sự kiện/tour đó. Chấm 1–5 sao và bình luận, gửi lại thì ghi đè |
+| Trợ lý AI (`/chat`) | Hỏi đáp có trích nguồn; mỗi cuộc trò chuyện được lưu theo tài khoản, đặt tiêu đề theo câu hỏi đầu, mở lại hoặc xoá được; chấm 👍/👎 kèm góp ý (`/api/ai/chat`, `/api/ai/chat/sessions`, `DELETE /api/ai/chat/{id}`, `/api/ai/feedback`) |
 | Hồ sơ (`/profile`) | Sửa họ tên và số điện thoại, đổi mật khẩu |
-| Trở thành nhà tổ chức | Tự kích hoạt, không cần duyệt |
+| Đăng bán cùng TicketGo | Gửi yêu cầu (tên đơn vị, SĐT, giới thiệu) ở trang hồ sơ, theo dõi trạng thái; bị từ chối thì thấy lý do và gửi lại. Admin duyệt xong thì menu "Kênh nhà tổ chức" hiện ra ngay (`/api/auth/organizer-request`) |
 | Lưu sở thích | Chọn ở trang chủ, dùng cho gợi ý |
 
 Sau khi thanh toán, thông báo xác nhận chỉ được **ghi ra log** của service `order`, không gửi email thật.
 
 ### 1.3 Nhà tổ chức (`/organizer`)
 
-- Thống kê doanh thu, số đơn xác nhận, số vé đã bán, tỷ lệ lấp đầy.
-- Tạo sự kiện (một hạng vé trên giao diện, API nhận nhiều hạng) và tour. Nội dung mới ở trạng thái `PENDING`.
-- Đổi tên sự kiện/tour trên giao diện. API cho sửa nhiều trường hơn.
+Trang chia tab: Tổng quan, Đơn đặt vé, Sự kiện, Tour, Soát vé QR.
+
+- Tổng quan: doanh thu (phần của mình sau giảm giá), số đơn đã thanh toán, số vé đã bán, tỷ lệ lấp đầy; mục "Cần bạn xử lý" liệt kê nội dung bị từ chối/gỡ kèm lý do; đơn mới nhất.
+- Đơn đặt vé: lọc theo trạng thái, tìm theo mã đơn, tên, SĐT, email. Mở một đơn để xem liên hệ người đặt (bấm gọi/gửi mail), ghi chú, các vé thuộc mình và trạng thái vào cổng; xác nhận vào cổng ngay trong đơn (`GET /api/organizer/bookings`, `/api/organizer/bookings/{code}`). Chỉ thấy dòng vé của mình, không thấy mã QR và tài khoản của khách.
+- Tạo sự kiện với nhiều hạng vé, chọn nhanh địa điểm có sẵn; tạo tour với nhiều lịch khởi hành. Nội dung mới ở trạng thái `PENDING`.
+- Sửa đầy đủ mọi trường trong một form (tải từ `GET /api/organizer/events/{id}`, `/tours/{id}`); thêm hạng vé/lịch mới, không giảm số lượng dưới số đã bán. Nội dung bị từ chối hoặc bị gỡ: sửa và lưu là gửi duyệt lại, lý do cũ được xoá.
 - Sửa trường quan trọng của nội dung đang công bố thì quay về `PENDING` chờ duyệt lại: tên, mô tả, thời gian, địa điểm, hạng vé (sự kiện); tên, mô tả, điểm đến, nơi khởi hành, thời lượng, giá, bao gồm/không bao gồm, lịch khởi hành (tour). Danh mục, ảnh bìa và điểm nhấn không tính.
 - Dữ liệu nhập được kiểm tra: tiêu đề 1–200 ký tự; giá từ 0 đến 9.999.999.999; số vé, số chỗ, số vé tối đa mỗi đơn từ 1; thời gian mới phải ở tương lai và kết thúc sau bắt đầu; không giảm số lượng xuống dưới số đã bán.
 - Nút **AI viết mô tả** cho tour: dùng Gemini nếu đã cấu hình, nếu không thì dùng mẫu có sẵn. Chung giới hạn 20 lượt/phút với chat.
@@ -48,19 +72,24 @@ Sau khi thanh toán, thông báo xác nhận chỉ được **ghi ra log** của
 
 ### 1.4 Quản trị viên (`/admin`)
 
-- Thống kê người dùng, sự kiện, tour, đơn hàng, doanh thu.
-- Duyệt hoặc từ chối nội dung chờ.
+Trang chia tab: Tổng quan, Duyệt nhà tổ chức, Kiểm duyệt nội dung, Người dùng, Đơn hàng, Voucher & địa điểm, Trợ lý AI.
+
+- Thống kê người dùng, sự kiện, tour, đơn hàng, doanh thu; số yêu cầu và nội dung đang chờ.
+- Duyệt nhà tổ chức: xem yêu cầu (đơn vị, người gửi, SĐT, giới thiệu), duyệt hoặc từ chối kèm lý do (`/api/admin/organizer-requests`).
+- Kiểm duyệt nội dung: xem mọi sự kiện/tour theo trạng thái và loại, duyệt, từ chối (bắt buộc lý do), gỡ nội dung đang bán (trạng thái `HIDDEN`, bắt buộc lý do), mở bán lại (`GET /api/admin/content`, `PATCH /api/admin/content/{type}/{id}/status`).
+- Người dùng: tìm, lọc theo vai trò, cấp hoặc thu quyền nhà tổ chức (`PATCH /api/admin/users/{id}/role`), khoá và mở khoá. Không khoá hay đổi vai trò được tài khoản quản trị, không cấp quyền quản trị qua API.
+- Đơn hàng: mọi đơn trên hệ thống, lọc, tìm, xem chi tiết và vé đã phát hành (`/api/admin/bookings`).
 - Khoá và mở khoá tài khoản. Tài khoản bị khoá mất quyền ngay ở request kế tiếp; giao diện tự đăng xuất khi `GET /api/auth/me` trả 401. Giao diện gọi API này khi tải trang, khi chuyển trang và sau khi một API cần đăng nhập trả 401. API công khai coi tài khoản bị khoá là khách.
 - Voucher: tạo (phần trăm hoặc số tiền cố định), bật/tắt, xoá.
 - Địa điểm: thêm, xoá.
-- Chỉ số AI (số câu hỏi, thời gian phản hồi, tỷ lệ dự phòng, điểm đánh giá) và nút reindex.
+- Trợ lý AI: số câu hỏi, thời gian phản hồi, tỷ lệ dự phòng, số 👍/👎, danh sách câu trả lời bị 👎 kèm góp ý nhưng ẩn người hỏi (`GET /api/ai/metrics/disliked`), nút cập nhật lại dữ liệu.
 
 ### 1.5 AI / RAG
 
 - Trả lời kèm trích nguồn, từ chối câu ngoài phạm vi, giới hạn 20 câu/phút, cache bằng Redis.
 - Chỉ mục gồm sự kiện/tour đang công bố (lấy từ catalog qua `GET /internal/content/published`) và chính sách trong file seed. Lập lại khi AI khởi động, khi catalog báo thay đổi hoặc khi admin bấm reindex.
 - Gợi ý bỏ qua sự kiện đã bắt đầu và tour có mọi lịch khởi hành đã đến ngày.
-- Xem lại hội thoại của khách vãng lai cần đúng `X-Guest-Key` của phiên đó.
+- Chat bắt buộc đăng nhập; mỗi hội thoại thuộc một tài khoản, chỉ chủ hội thoại đọc, chấm điểm hoặc xoá được.
 - `AI_PROVIDER=mock` (mặc định): trả lời trích xuất, không cần Internet hay API key.
 - `AI_PROVIDER=gemini`: cần `GEMINI_API_KEY`. Lỗi hoặc số liệu không khớp nguồn thì quay về trích xuất.
 
@@ -129,6 +158,7 @@ Mở http://localhost:5173. Các service Java có thể cần thêm một lúc s
 | `customer@demo.vn` | `User@12345` | Khách hàng |
 | `organizer@demo.vn` | `Org@12345` | Nhà tổ chức |
 | `admin@demo.vn` | `Admin@123` | Quản trị |
+| `doitac@demo.vn` | `Partner@123` | Khách hàng có yêu cầu làm nhà tổ chức đang chờ admin duyệt |
 
 Voucher mẫu: `WELCOME10` (10%, đơn từ 500.000đ, giảm tối đa 300.000đ), `TOUR500` (giảm 500.000đ, đơn từ 3.000.000đ), `HETHONG` (đã hết hạn).
 

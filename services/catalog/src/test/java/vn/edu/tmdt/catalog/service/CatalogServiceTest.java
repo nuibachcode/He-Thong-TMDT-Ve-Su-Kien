@@ -127,6 +127,41 @@ class CatalogServiceTest {
     }
 
     @Test
+    void rejectingOrTakingDownNeedsAReasonThatTheOrganizerSees() {
+        AppException ex = assertThrows(AppException.class,
+                () -> service.setContentStatus("EVENT", 5L, "REJECTED", "  "));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+
+        assertEquals("HIDDEN", service.setContentStatus("EVENT", 5L, "HIDDEN", "Ảnh bìa vi phạm bản quyền"));
+        assertEquals("Ảnh bìa vi phạm bản quyền", event.reviewNote);
+        assertEquals("Ảnh bìa vi phạm bản quyền", service.organizerEvent(ORGANIZER, 5L).reviewNote());
+
+        // Fixing and saving sends it back for review and clears the old reason.
+        var view = service.updateEvent(ORGANIZER, 5L, tickets(ticket("Standard", 250000, 10, 4)));
+        assertEquals("PENDING", view.status());
+        assertEquals(null, view.reviewNote());
+    }
+
+    @Test
+    void publishingClearsTheReasonAndCancelledContentStaysCancelled() {
+        event.reviewNote = "Thiếu địa chỉ";
+        assertEquals("PUBLISHED", service.setContentStatus("EVENT", 5L, "PUBLISHED", null));
+        assertEquals(null, event.reviewNote);
+
+        tour.status = "CANCELLED";
+        assertEquals(HttpStatus.CONFLICT, assertThrows(AppException.class,
+                () -> service.setContentStatus("TOUR", 6L, "PUBLISHED", null)).getStatus());
+    }
+
+    @Test
+    void organizerCannotOpenAnotherOrganizersContent() {
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(AppException.class, () -> service.organizerEvent(999L, 5L)).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND,
+                assertThrows(AppException.class, () -> service.organizerTour(999L, 6L)).getStatus());
+    }
+
+    @Test
     void changingScheduleOfPublishedTourRequiresApproval() {
         var input = schedules(new ScheduleInput(TODAY.plusDays(10), TODAY.plusDays(12),
                 BigDecimal.valueOf(1_500_000), 20));

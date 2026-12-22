@@ -1,10 +1,11 @@
+import CoverImage from '../components/CoverImage'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ReviewSection from '../components/ReviewSection'
 import { useAuth } from '../features/auth/auth-context'
 import { createBooking, getErrorMessage, getEvent } from '../lib/api'
-import { categoryLabel } from '../lib/labels'
+import { categoryLabel, roleLabel } from '../lib/labels'
 import { formatCurrency, formatDateTime } from '../lib/format'
 
 const hasStarted = (startAt: string) => Date.now() >= Date.parse(startAt)
@@ -12,6 +13,8 @@ const hasStarted = (startAt: string) => Date.now() >= Date.parse(startAt)
 export default function EventDetail() {
   const { slug = '' } = useParams()
   const { user } = useAuth()
+  // Organizers and admins run the platform; only customer accounts buy tickets.
+  const staff = !!user && user.role !== 'CUSTOMER'
   const navigate = useNavigate()
   const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [voucher, setVoucher] = useState('')
@@ -72,7 +75,7 @@ export default function EventDetail() {
       </Link>
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <img src={data.coverImageUrl} alt={data.title} className="h-64 w-full bg-slate-200 object-cover" />
+        <CoverImage src={data.coverImageUrl} alt={data.title} className="h-64 w-full" lazy={false} />
         <div className="p-6">
           <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{categoryLabel(data.category)}</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">{data.title}</h1>
@@ -149,9 +152,14 @@ export default function EventDetail() {
           {started && <p className="mt-3 text-sm text-amber-700">Sự kiện đã diễn ra, không thể đặt vé.</p>}
           {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
 
+          {staff && (
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              Bạn đang dùng tài khoản {roleLabel(user?.role).toLowerCase()}. Chỉ tài khoản khách hàng mới đặt vé được.
+            </p>
+          )}
           <button
             onClick={submit}
-            disabled={submitting || started}
+            disabled={submitting || started || staff}
             className="mt-4 w-full rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
           >
             {submitting ? 'Đang giữ chỗ...' : 'Đặt vé (giữ chỗ 10 phút)'}

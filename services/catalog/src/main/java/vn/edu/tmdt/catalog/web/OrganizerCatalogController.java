@@ -29,6 +29,13 @@ public class OrganizerCatalogController {
         return ApiResponse.ok(catalog.organizerEvents(userId));
     }
 
+    @GetMapping("/events/{id}")
+    public ApiResponse<CatalogService.OrgEventDetail> event(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @PathVariable Long id) {
+        return ApiResponse.ok(catalog.organizerEvent(userId, id));
+    }
+
     @PostMapping("/events")
     public ApiResponse<CatalogService.OrgEvent> createEvent(
             @RequestHeader(value = "X-User-Id", required = false) Long userId,
@@ -55,6 +62,13 @@ public class OrganizerCatalogController {
     public ApiResponse<List<CatalogService.OrgTour>> tours(
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(catalog.organizerTours(userId));
+    }
+
+    @GetMapping("/tours/{id}")
+    public ApiResponse<CatalogService.OrgTourDetail> tour(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @PathVariable Long id) {
+        return ApiResponse.ok(catalog.organizerTour(userId, id));
     }
 
     @PostMapping("/tours")

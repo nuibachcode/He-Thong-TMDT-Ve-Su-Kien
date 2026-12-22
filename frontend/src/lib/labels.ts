@@ -20,7 +20,14 @@ const CONTENT_STATUS: Record<string, string> = {
   PENDING: 'Chờ duyệt',
   PUBLISHED: 'Đang bán',
   REJECTED: 'Bị từ chối',
+  HIDDEN: 'Đã gỡ',
   CANCELLED: 'Đã hủy',
+}
+
+const REQUEST_STATUS: Record<string, string> = {
+  PENDING: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Bị từ chối',
 }
 
 const PAYMENT_STATUS: Record<string, string> = {
@@ -51,6 +58,7 @@ const PAYMENT_METHOD: Record<string, string> = {
 export const roleLabel = (value?: string | null) => pick(ROLE, value)
 export const bookingStatusLabel = (value?: string | null) => pick(BOOKING_STATUS, value)
 export const contentStatusLabel = (value?: string | null) => pick(CONTENT_STATUS, value)
+export const requestStatusLabel = (value?: string | null) => pick(REQUEST_STATUS, value)
 export const paymentStatusLabel = (value?: string | null) => pick(PAYMENT_STATUS, value)
 export const itemTypeLabel = (value?: string | null) => pick(ITEM_TYPE, value)
 export const categoryLabel = (value?: string | null) => pick(CATEGORY, value)
@@ -62,10 +70,12 @@ export function statusTone(value?: string | null): string {
     case 'CONFIRMED':
     case 'PUBLISHED':
     case 'SUCCESS':
+    case 'APPROVED':
       return 'bg-emerald-50 text-emerald-700 ring-emerald-200'
     case 'PENDING':
       return 'bg-amber-50 text-amber-700 ring-amber-200'
     case 'REJECTED':
+    case 'HIDDEN':
     case 'FAILED':
       return 'bg-rose-50 text-rose-700 ring-rose-200'
     default:

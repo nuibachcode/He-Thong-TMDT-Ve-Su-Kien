@@ -29,6 +29,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByStatus(BookingStatus status);
 
+    /** Bookings containing at least one line sold by this organizer. */
+    List<Booking> findDistinctByItemsOrganizerIdOrderByCreatedAtDesc(Long organizerId);
+
+    List<Booking> findTop300ByOrderByCreatedAtDesc();
+
     boolean existsByUserIdAndBookingTypeAndStatusAndItemsRefIdIn(Long userId, String bookingType,
                                                                  BookingStatus status, Collection<Long> refIds);
 }

@@ -1,3 +1,4 @@
+import CoverImage from '../components/CoverImage'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -68,12 +69,7 @@ export default function Events() {
             to={`/events/${event.slug}`}
             className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
           >
-            <img
-              src={event.coverImageUrl}
-              alt={event.title}
-              className="h-40 w-full bg-slate-200 object-cover"
-              loading="lazy"
-            />
+            <CoverImage src={event.coverImageUrl} alt={event.title} className="h-40 w-full" />
             <div className="p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-brand-600">{categoryLabel(event.category)}</p>
               <h2 className="mt-1 line-clamp-2 font-semibold text-slate-900 group-hover:text-brand-700">

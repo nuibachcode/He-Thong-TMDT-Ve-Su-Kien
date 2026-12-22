@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../features/auth/auth-context'
 import { getErrorMessage } from '../lib/api'
+import { homeFor } from '../lib/roles'
 
 export default function Login() {
   const { login } = useAuth()
@@ -18,8 +19,9 @@ export default function Login() {
     setError('')
     setSubmitting(true)
     try {
-      await login(email, password)
-      const redirect = (location.state as { from?: string } | null)?.from ?? '/'
+      const me = await login(email, password)
+      // Back to the page that asked for sign-in, otherwise to this role's workspace.
+      const redirect = (location.state as { from?: string } | null)?.from ?? homeFor(me.role)
       navigate(redirect, { replace: true })
     } catch (err) {
       setError(getErrorMessage(err))

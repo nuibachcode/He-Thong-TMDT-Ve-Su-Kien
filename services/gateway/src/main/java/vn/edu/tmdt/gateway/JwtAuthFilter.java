@@ -26,10 +26,12 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * Xac thuc JWT tai bien gioi he thong.
- * - Request public di thang.
+ * Xac thuc va phan quyen tai bien gioi he thong.
+ * - Request public di thang (xem san pham, dang ky, dang nhap).
  * - Request protected phai co Bearer token hop le.
- * - Tai khoan trong token phai con hoat dong (hoi identity o moi request).
+ * - Moi request hoi identity: tai khoan con hoat dong khong va vai tro HIEN TAI la gi,
+ *   nen admin duyet nha to chuc / doi vai tro / khoa tai khoan co hieu luc ngay.
+ * - Phan quyen theo vai tro (xem {@link #denial}).
  * - Gan X-User-Id / X-User-Email / X-User-Role cho service phia sau.
  * - Chan header gia mao do client gui len.
  */
@@ -42,11 +44,8 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             "/api/auth/register",
             "/api/auth/login",
             "/api/health",
-            "/api/ai/chat",
-            "/api/ai/chat/sessions",
             "/api/ai/recommendations",
             "/api/ai/health",
-            "/api/ai/feedback",
             "/api/payments/mock-return",
             "/actuator/health",
             "/actuator/info",
@@ -56,13 +55,18 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
     private static final List<String> PUBLIC_PREFIXES = List.of(
             "/api/public/",
-            "/api/ai/chat/",
             "/actuator/health/",
             "/v3/api-docs/",
             "/swagger-ui/"
     );
 
-    private enum AccountStatus { ACTIVE, INACTIVE, UNKNOWN }
+    private enum AccountState { ACTIVE, INACTIVE, UNKNOWN }
+
+    /** What identity says about the account right now; {@code role} is set only when ACTIVE. */
+    private record Account(AccountState state, String role) {
+        static final Account INACTIVE = new Account(AccountState.INACTIVE, null);
+        static final Account UNKNOWN = new Account(AccountState.UNKNOWN, null);
+    }
 
     private final SecretKey key;
     private final UserStatusClient userStatus;
@@ -88,9 +92,9 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                     Claims claims = parse(authorization);
                     if (claims.get("uid") instanceof Number uid) {
                         // Locked or unverifiable accounts continue as guests.
-                        return accountStatus(uid.longValue()).flatMap(status -> chain.filter(
-                                status == AccountStatus.ACTIVE
-                                        ? withUserHeaders(exchange, claims)
+                        return account(uid.longValue(), claims).flatMap(account -> chain.filter(
+                                account.state() == AccountState.ACTIVE
+                                        ? withUserHeaders(exchange, claims, account.role())
                                         : stripSpoofedHeaders(exchange)));
                     }
                 } catch (JwtException | IllegalArgumentException ex) {
@@ -116,8 +120,8 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return invalidToken(exchange);
         }
 
-        return accountStatus(uid.longValue()).flatMap(status -> switch (status) {
-            case ACTIVE -> authorize(exchange, chain, path, claims);
+        return account(uid.longValue(), claims).flatMap(account -> switch (account.state()) {
+            case ACTIVE -> authorize(exchange, chain, path, claims, account.role());
             case INACTIVE -> error(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
                     "Tài khoản đã bị khoá hoặc không còn tồn tại");
             case UNKNOWN -> error(exchange, HttpStatus.SERVICE_UNAVAILABLE, "INTERNAL_ERROR",
@@ -126,25 +130,29 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     }
 
     /** Resolves lookup failures here so that downstream errors are never caught. */
-    private Mono<AccountStatus> accountStatus(long userId) {
-        return userStatus.isActive(userId)
-                .map(active -> active ? AccountStatus.ACTIVE : AccountStatus.INACTIVE)
-                .defaultIfEmpty(AccountStatus.UNKNOWN)
+    private Mono<Account> account(long userId, Claims claims) {
+        return userStatus.status(userId)
+                .map(status -> status.active()
+                        // The live role wins; the token's role is only a fallback for an identity
+                        // service that does not report one.
+                        ? new Account(AccountState.ACTIVE,
+                                status.role() != null ? status.role() : claims.get("role", String.class))
+                        : Account.INACTIVE)
+                .defaultIfEmpty(Account.UNKNOWN)
                 .onErrorResume(ex -> {
                     log.warn("Khong kiem tra duoc trang thai user {}: {}", userId, ex.toString());
-                    return Mono.just(AccountStatus.UNKNOWN);
+                    return Mono.just(Account.UNKNOWN);
                 });
     }
 
     private Mono<Void> authorize(ServerWebExchange exchange, GatewayFilterChain chain,
-                                 String path, Claims claims) {
-        String role = claims.get("role", String.class);
-        if (!allowedByRole(path, role)) {
-            return error(exchange, HttpStatus.FORBIDDEN, "FORBIDDEN",
-                    "Bạn không có quyền thực hiện thao tác này");
+                                 String path, Claims claims, String role) {
+        String denial = denial(exchange.getRequest().getMethod(), path, role);
+        if (denial != null) {
+            return error(exchange, HttpStatus.FORBIDDEN, "FORBIDDEN", denial);
         }
 
-        return chain.filter(withUserHeaders(exchange, claims));
+        return chain.filter(withUserHeaders(exchange, claims, role));
     }
 
     private Mono<Void> invalidToken(ServerWebExchange exchange) {
@@ -160,10 +168,9 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                 .getPayload();
     }
 
-    private ServerWebExchange withUserHeaders(ServerWebExchange exchange, Claims claims) {
+    private ServerWebExchange withUserHeaders(ServerWebExchange exchange, Claims claims, String role) {
         Object uid = claims.get("uid");
         String email = claims.getSubject();
-        String role = claims.get("role", String.class);
 
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(headers -> {
@@ -201,15 +208,39 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                 || PUBLIC_PREFIXES.stream().anyMatch(path::startsWith);
     }
 
-    private boolean allowedByRole(String path, String role) {
+    /**
+     * Who may do what, decided at the edge so each service only checks ownership.
+     * Returns null when allowed, otherwise the reason shown to the user.
+     * <ul>
+     *   <li>Quan tri: /api/admin/**, chat luong AI, cap nhat du lieu AI.</li>
+     *   <li>Nha to chuc: /api/organizer/** (noi dung, don hang, check-in cua minh).</li>
+     *   <li>Khach hang: dat ve, thanh toan, viet danh gia. Nha to chuc va quan tri khong mua ve.</li>
+     *   <li>Moi tai khoan da dang nhap: tro ly AI, ho so, gui yeu cau tro thanh nha to chuc.</li>
+     * </ul>
+     */
+    static String denial(HttpMethod method, String path, String role) {
+        if (role == null) {
+            return "Bạn không có quyền thực hiện thao tác này";
+        }
         if (path.startsWith("/api/admin/") || path.startsWith("/api/ai/metrics")
                 || path.startsWith("/api/ai/reindex")) {
-            return "ADMIN".equals(role);
+            return "ADMIN".equals(role) ? null : "Chức năng này chỉ dành cho quản trị viên";
         }
         if (path.startsWith("/api/organizer/")) {
-            return "ORGANIZER".equals(role) || "ADMIN".equals(role);
+            return "ORGANIZER".equals(role) ? null : "Chức năng này chỉ dành cho nhà tổ chức";
         }
-        return role != null;
+        boolean buying = path.equals("/api/bookings") || path.startsWith("/api/bookings/")
+                || path.startsWith("/api/payments/");
+        if (buying) {
+            return "CUSTOMER".equals(role) ? null
+                    : "Chỉ tài khoản khách hàng mới đặt vé và thanh toán. Hãy dùng tài khoản khách hàng để mua vé.";
+        }
+        boolean reviewing = HttpMethod.POST.equals(method)
+                && (path.equals("/api/reviews") || path.startsWith("/api/reviews/"));
+        if (reviewing) {
+            return "CUSTOMER".equals(role) ? null : "Chỉ khách hàng đã mua vé mới viết đánh giá";
+        }
+        return null;
     }
 
     private Mono<Void> error(ServerWebExchange exchange, HttpStatus status, String code, String message) {
