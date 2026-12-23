@@ -48,3 +48,4 @@ docs/so-do/edge-profile/
 docs/so-do/out/
 __pycache__/
 *.pyc
+.edge-chup-anh/
