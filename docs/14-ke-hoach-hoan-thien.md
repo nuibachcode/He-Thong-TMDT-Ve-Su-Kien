@@ -26,7 +26,7 @@ Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model c
 - [x] 1.4 Cache câu trả lời phải tính cả ngữ cảnh hội thoại (không trả nhầm câu của người khác khi hỏi nối tiếp).
 - [x] 1.5 Câu hỏi nối tiếp ("tour đó giá bao nhiêu?") hiểu được ngữ cảnh: viết lại câu hỏi dựa trên lịch sử trước khi tìm kiếm.
 - [x] 1.6 AI nhận sự kiện `order.confirmed` qua RabbitMQ để tăng độ phổ biến cho gợi ý (cơ chế truyền thông bất đồng bộ thật).
-- [ ] 1.7 Bộ 20 câu hỏi chuẩn để kiểm tra AI (đúng nguồn, từ chối ngoài phạm vi, không bịa số); ghi kết quả vào báo cáo.
+- [x] 1.7 Bộ 20 câu hỏi chuẩn để kiểm tra AI (đúng nguồn, từ chối ngoài phạm vi, không bịa số); ghi kết quả vào báo cáo. `scripts/ai-eval/run-ai-eval.ps1` + `questions.json` → `docs/17-danh-gia-ai.md`. Kết quả 23/12: **20/20**, toàn bộ qua Gemini, khoảng 1 giây/câu. **Còn lại:** đưa bảng tổng hợp vào báo cáo (mục 4).
 - [x] 1.8 Tài liệu giải thích bản chất RAG cho nhóm học để trả lời thầy: `docs/15-ai-rag-hoat-dong-the-nao.md`. **Nui đọc và hỏi lại chỗ chưa hiểu.**
 
 ## 2. Sửa lỗi code

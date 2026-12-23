@@ -153,6 +153,7 @@ docker compose up -d --build ai-service
 | Kiểm tra compose | `docker compose config --quiet` |
 | Cập nhật service đã đổi (CD) | `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Smoke` (xem [docs/16](docs/16-kich-ban-cap-nhat.md)) |
 | Cập nhật tay một service | `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -NoPull -Services order` |
+| Chấm AI bằng 20 câu hỏi chuẩn | `powershell -ExecutionPolicy Bypass -File scripts/ai-eval/run-ai-eval.ps1` → [docs/17](docs/17-danh-gia-ai.md) |
 | Reindex AI | đăng nhập admin → `POST /api/ai/reindex` hoặc gửi message RabbitMQ `catalog.changed` |
 
 ## 6. Biến môi trường
@@ -209,7 +210,7 @@ Còn có thể nâng cấp:
 
 - Tích hợp và đối soát cổng thanh toán thật. Các lựa chọn Mock và VNPay hiện mô phỏng giao dịch trong hệ thống.
 - Saga command/reply đầy đủ qua RabbitMQ thay cho HTTP + event.
-- Bộ kiểm thử sự cố giữa các service và 20 câu hỏi chuẩn cho AI.
+- Bộ kiểm thử sự cố giữa các service.
 
 ## 9. Ghi chú kỹ thuật
 

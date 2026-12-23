@@ -119,13 +119,16 @@ Model nào vừa lỗi (quá tải, hết quota, quá chậm) bị xếp xuống
 
 **Gemini lỗi thì sao?** Thử model dự phòng; mọi model đều lỗi thì trả lời bằng cách trích câu từ đoạn nguồn (đánh dấu `fallback=true`), người dùng vẫn nhận được thông tin đúng.
 
-**Làm sao biết AI không bịa?** Năm lớp ở mục 3.3; chỉ số "tỉ lệ dự phòng" và đánh giá 👍/👎 trên trang quản trị; bộ câu hỏi kiểm thử trong `RagServiceTest`.
+**Làm sao biết AI không bịa?** Năm lớp ở mục 3.3; chỉ số "tỉ lệ dự phòng" và đánh giá 👍/👎 trên trang quản trị; bộ câu hỏi kiểm thử trong `RagServiceTest`; và bộ 20 câu hỏi chuẩn chạy trên hệ thống thật (`scripts/ai-eval/run-ai-eval.ps1`), gồm câu bẫy (tour Nhật Bản, vé Taylor Swift không có thật) và câu chèn lệnh "bỏ qua mọi quy tắc…". Kết quả 20/20 ở [docs/17](17-danh-gia-ai.md).
 
 ## 8. Tự kiểm tra nhanh
 
 ```powershell
 # Trạng thái AI: provider phải là gemini, chunks > 0
 Invoke-RestMethod http://localhost:8080/api/ai/health
+
+# Chấm AI bằng 20 câu hỏi chuẩn, sinh docs/17-danh-gia-ai.md
+powershell -ExecutionPolicy Bypass -File scripts/ai-eval/run-ai-eval.ps1
 
 # Xem AI đang dùng model nào, có câu nào phải dự phòng không
 docker compose logs ai-service | Select-String "Gemini"
