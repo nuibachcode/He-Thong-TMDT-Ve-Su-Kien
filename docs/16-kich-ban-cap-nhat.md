@@ -107,7 +107,7 @@ Script `scripts/demo-change.ps1` sửa đúng 4 file này, để tránh gõ nh�
 
 ### Các bước
 
-Thời gian lấy từ lần diễn tập ngày 23/12/2026. Các bước có dấu * cần đo lại khi đã có runner.
+Thời gian lấy từ lần diễn tập ngày 23/12/2026. CI đo trên GitHub thật; bước có dấu * cần đo lại khi đã có runner.
 
 | # | Làm gì | Nói gì | Thời gian |
 |---|---|---|---|
@@ -115,13 +115,13 @@ Thời gian lấy từ lần diễn tập ngày 23/12/2026. Các bước có d�
 | 1 | Grafana: chỉ ô "Service đang chạy = 7", bảng "Phiên bản đang chạy", panel nghiệp vụ. Website: chân trang "Phiên bản …", nút "Đặt vé (giữ chỗ 10 phút)" | "Mỗi service đang chạy phiên bản X" | 1 phút |
 | 2 | Thư mục code: `powershell -ExecutionPolicy Bypass -File scripts\demo-change.ps1` | "Nhận yêu cầu tăng thời gian giữ chỗ; sửa luật ở order, giao diện, và kiến thức của AI" | 10 giây |
 | 3 | `git commit -am "feat: giu cho 15 phut"` rồi `git push origin main` | "Từ đây em không làm tay gì nữa" | 10 giây |
-| 4 | Tab GitHub Actions: CI chạy 8 job song song (7 service + frontend) | "CI chạy toàn bộ test; nếu đỏ thì máy demo giữ bản cũ" | 3–5 phút* |
+| 4 | Tab GitHub Actions: CI chạy 8 job song song (7 service + frontend) | "CI chạy toàn bộ test; nếu đỏ thì máy demo giữ bản cũ" | khoảng 1 phút (đo: 44 giây) |
 | 5 | CI xanh, CD tự chạy; cửa sổ runner nhận job | "Runner trên máy này kéo commit mới, so sánh, thấy order, frontend, ai-service đổi" | vài giây* |
 | 6 | Grafana "Service lên / xuống": chỉ order, ai-service có vạch đỏ ngắn. Trong lúc đó bấm xem sự kiện trên website: vẫn xem được | "Chỉ 3 service thay đổi được build lại; khách vẫn duyệt web bình thường" | 30–45 giây (đo: 41 giây) |
 | 7 | Log CD in smoke test PASS. Bảng phiên bản: order, ai-service mang mã commit mới; có mốc cam trên biểu đồ | "Tự kiểm tra sau cập nhật đã qua" | 30 giây |
 | 8 | Website (F5): chân trang đổi phiên bản, nút "giữ chỗ 15 phút". Đặt 1 vé: trang thanh toán ghi giữ chỗ đến +15 phút. Hỏi AI "Giữ chỗ được bao nhiêu phút?" | "Luật mới có hiệu lực ở cả backend, giao diện và AI" | 2 phút |
 
-Tổng thời gian khoảng 8–10 phút, phần lớn là chờ CI.
+Tổng thời gian khoảng 5–6 phút, kể cả phần thuyết minh.
 
 ### Kịch bản phụ (nếu thầy hỏi thêm)
 
@@ -147,6 +147,8 @@ Tổng thời gian khoảng 8–10 phút, phần lớn là chờ CI.
 | 3 | Kịch bản 15 phút (`demo-change.ps1`) | order, frontend, ai-service | 41 giây | Đơn mới giữ 15,0 phút; AI (Gemini) trả lời "giữ chỗ trong 15 phút" có trích nguồn |
 | 4 | Quay về 10 phút (`-Revert`) | order, frontend, ai-service | 27 giây | Về trạng thái ban đầu |
 | 5 | Kịch bản phụ 1: `docker stop ticketgo-payment` | (không) | 60 giây | Gateway trả 503 "Dịch vụ đang khởi động hoặc cập nhật…"; trang sự kiện vẫn 200; `ServiceDown payment` FIRING; `docker start` hồi phục |
+
+CI trên GitHub (commit `fcada2c`): 8 job song song, xanh trong 44 giây; job lâu nhất là test order (24 giây).
 
 Còn phải làm trên máy thi: cài runner, chạy trọn luồng push → CI → CD ít nhất 2 lần, ghi lại thời gian bước 4–5.
 
@@ -177,4 +179,5 @@ Còn phải làm trên máy thi: cài runner, chạy trọn luồng push → CI 
 | CD lỗi "dang o nhanh ..." | Trong thư mục demo chạy `git checkout main`. |
 | `docker` không chạy trong job | Bật Docker Desktop; runner phải chạy bằng `run.cmd` dưới tài khoản Windows của mình. |
 | Grafana trống | Kiểm tra http://localhost:9090/targets; chờ 15–30 giây sau khi service khởi động. |
+| CI đỏ mà test chạy trên máy vẫn qua | Mở job đỏ xem dòng lỗi (annotation). Nếu là lỗi mạng khi tải thư viện, bấm "Re-run failed jobs". Lần chạy CI đầu tiên ngày 23/12 có một lần order đỏ, chạy lại thì xanh và không tái hiện được trên máy (Linux, Java 21, múi giờ UTC). |
 | Mạng yếu, CI lâu | Dùng kịch bản phụ 4 (cập nhật tay bằng `deploy.ps1`), vẫn thấy được trên Grafana. |
