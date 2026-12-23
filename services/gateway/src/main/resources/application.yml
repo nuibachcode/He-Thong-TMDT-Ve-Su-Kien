@@ -8,13 +8,24 @@ spring:
     web-application-type: reactive
 
 management:
+  # Metrics on a port that is not published, so only Prometheus inside the network reads them.
+  server:
+    port: ${MANAGEMENT_PORT:8091}
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: health,info,gateway,prometheus
   endpoint:
     health:
       show-details: always
+  metrics:
+    tags:
+      # Every series says which service and which build it came from (Grafana shows the version after an update).
+      application: ${spring.application.name}
+      version: ${APP_VERSION:dev}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 logging:
   level:

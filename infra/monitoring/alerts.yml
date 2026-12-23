@@ -1,0 +1,46 @@
+# Canh bao hien o Prometheus (http://localhost:9090/alerts) va Grafana.
+groups:
+  - name: ticketgo
+    rules:
+      - alert: ServiceDown
+        expr: up{job="ticketgo"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Service {{ $labels.service }} khong phan hoi"
+          description: "Prometheus khong lay duoc metrics cua {{ $labels.service }} trong 30 giay."
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{job="ticketgo", status=~"5.."}[2m]))
+            / clamp_min(sum by (service) (rate(http_server_requests_seconds_count{job="ticketgo"}[2m])), 0.001) > 0.05
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} tra loi loi 5xx hon 5% request"
+
+      - alert: SlowResponses
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket{job="ticketgo", uri!~"/actuator.*|/api/ai/chat"}[5m]))) > 2
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} p95 cham hon 2 giay (khong tinh chat AI)"
+
+      # Chat AI goi Gemini nen binh thuong mat vai giay; chi canh bao khi qua 12 giay.
+      - alert: AiChatSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="ticketgo", service="ai-service", uri="/api/ai/chat"}[5m]))) > 12
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Tro ly AI tra loi cham (p95 > 12 giay)"
+
+      - alert: AiFallbackHigh
+        expr: |
+          sum(increase(ticketgo_ai_answers_total{fallback="true"}[10m]))
+            / clamp_min(sum(increase(ticketgo_ai_answers_total[10m])), 1) > 0.5
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Tro ly AI dang tra loi du phong qua nua so cau (Gemini loi hoac het quota)"

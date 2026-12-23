@@ -1,5 +1,6 @@
 package vn.edu.tmdt.order.repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import vn.edu.tmdt.order.domain.Booking;
 import vn.edu.tmdt.order.domain.BookingStatus;
 
@@ -36,4 +38,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     boolean existsByUserIdAndBookingTypeAndStatusAndItemsRefIdIn(Long userId, String bookingType,
                                                                  BookingStatus status, Collection<Long> refIds);
+
+    long countByStatus(BookingStatus status);
+
+    @Query("select coalesce(sum(b.price.totalAmount), 0) from Booking b where b.status = :status")
+    BigDecimal sumTotalByStatus(BookingStatus status);
 }

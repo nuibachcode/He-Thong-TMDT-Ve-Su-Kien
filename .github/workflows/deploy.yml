@@ -1,0 +1,53 @@
+# CD: khi CI tren nhanh main xanh, may demo (self-hosted runner) tu keo code moi
+# va chi build lai nhung service co thay doi (scripts/deploy.ps1).
+# Cai dat runner: xem docs/16-kich-ban-cap-nhat.md, muc "Chuan bi mot lan".
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      services:
+        description: "Service can cap nhat, cach nhau dau phay (de trong = tu phat hien theo commit)"
+        required: false
+        default: ""
+      smoke:
+        description: "Chay smoke test sau khi cap nhat"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, Windows, ticketgo]
+    timeout-minutes: 30
+    env:
+      DEPLOY_DIR: ${{ vars.TICKETGO_DEPLOY_DIR || 'D:\ticketgo-demo' }}
+      SERVICES: ${{ github.event.inputs.services }}
+      SMOKE: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.smoke == 'true' }}
+    steps:
+      - name: Cap nhat may demo
+        shell: powershell
+        run: |
+          if (-not (Test-Path (Join-Path $env:DEPLOY_DIR 'docker-compose.yml'))) {
+            throw "Khong tim thay thu muc demo $env:DEPLOY_DIR (dat bien TICKETGO_DEPLOY_DIR trong Settings > Variables)."
+          }
+          Set-Location $env:DEPLOY_DIR
+          $deployArgs = @()
+          if ($env:SERVICES) { $deployArgs += '-Services'; $deployArgs += $env:SERVICES.Replace(' ', '') }
+          if ($env:SMOKE -eq 'true') { $deployArgs += '-Smoke' }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1 @deployArgs
+          exit $LASTEXITCODE
+      - name: Lich su deploy
+        if: always()
+        shell: powershell
+        run: |
+          $log = Join-Path $env:DEPLOY_DIR '.deploy\history.log'
+          if (Test-Path $log) { Get-Content $log -Tail 10 }

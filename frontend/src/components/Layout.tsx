@@ -4,6 +4,8 @@ import { useAuth } from '../features/auth/auth-context'
 import { useConfirm } from '../lib/confirm-context'
 import { roleLabel } from '../lib/labels'
 
+// Set at image build time from the git commit (scripts/deploy.ps1 passes APP_VERSION).
+const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'dev'
 const YEAR = new Date().getFullYear()
 
 export default function Layout() {
@@ -196,7 +198,10 @@ export default function Layout() {
           </div>
         </div>
         <div className="border-t border-slate-100">
-          <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-slate-400">© {YEAR} TicketGo. Bảo lưu mọi quyền.</p>
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-slate-400">
+            <p>© {YEAR} TicketGo. Bảo lưu mọi quyền.</p>
+            <p title="Mã phiên bản đang chạy">Phiên bản {APP_VERSION}</p>
+          </div>
         </div>
       </footer>
     </div>

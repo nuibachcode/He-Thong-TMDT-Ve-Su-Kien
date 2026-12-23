@@ -22,6 +22,8 @@ Mở:
 | Ứng dụng (frontend) | http://localhost:5173 |
 | API Gateway | http://localhost:8080 |
 | AI qua Gateway | http://localhost:8080/api/ai/health |
+| Grafana (giám sát) | http://localhost:3000 (xem không cần đăng nhập; sửa: `admin` / `admin123`) |
+| Prometheus | http://localhost:9090 (targets, cảnh báo) |
 | RabbitMQ Management | http://localhost:15672 (`tmdt` / `tmdt123`) |
 | PostgreSQL | `localhost:5432` (db `identity_db`, `inventory_db`, `order_db`, `payment_db`, `ai_db`) |
 | MongoDB | `localhost:27017` (db `ai`) |
@@ -149,6 +151,8 @@ docker compose up -d --build ai-service
 | Build gateway/AI | `cd services/gateway; mvn -DskipTests package` |
 | Build frontend | `cd frontend; npm run build` |
 | Kiểm tra compose | `docker compose config --quiet` |
+| Cập nhật service đã đổi (CD) | `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Smoke` (xem [docs/16](docs/16-kich-ban-cap-nhat.md)) |
+| Cập nhật tay một service | `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -NoPull -Services order` |
 | Reindex AI | đăng nhập admin → `POST /api/ai/reindex` hoặc gửi message RabbitMQ `catalog.changed` |
 
 ## 6. Biến môi trường
@@ -162,7 +166,9 @@ Xem [.env.example](.env.example). Quan trọng:
 | `AI_PROVIDER` | `mock` hoặc `gemini` |
 | `GEMINI_API_KEY` | Key Gemini (không commit) |
 | `CORS_ORIGINS` | Origin frontend được phép |
-| `GATEWAY_PORT`, `FRONTEND_PORT` | Đổi cổng host nếu trùng |
+| `GATEWAY_PORT`, `FRONTEND_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT` | Đổi cổng host nếu trùng |
+| `GRAFANA_ADMIN_PASSWORD` | Mật khẩu admin Grafana (mặc định `admin123`) |
+| `APP_VERSION` | Phiên bản gắn vào metrics và chân trang; `deploy.ps1` tự đặt bằng mã commit |
 
 ## 7. Chạy dev không Docker (tuỳ chọn)
 
@@ -196,6 +202,8 @@ cd frontend;           npm install; npm run dev
 - Saga compensation: order gọi inventory release khi huỷ/hết hạn; job hết hạn ở cả hai phía.
 - Ràng buộc nghiệp vụ: không đặt sự kiện/lịch đã diễn ra; đơn đã thanh toán không huỷ được sau giờ diễn ra (trừ khi nội dung đã `CANCELLED`) hoặc khi vé đã soát; chỉ người đã mua và đã tham gia (sự kiện đã bắt đầu, tour đã khởi hành) mới đánh giá được; sửa trường quan trọng của nội dung đã công bố thì phải duyệt lại.
 - Tài khoản bị khoá mất quyền ngay ở request kế tiếp (Gateway hỏi Identity, không cache).
+- Giám sát: Prometheus + Grafana (dashboard dựng sẵn: service sống/chết, phiên bản, request, p95, lỗi 5xx, đơn, doanh thu, AI), cảnh báo `ServiceDown`/`HighErrorRate`/`SlowResponses`/`AiChatSlow`/`AiFallbackHigh`.
+- CI/CD: GitHub Actions chạy test 7 service + build frontend mỗi lần push; CD qua self-hosted runner chỉ build lại service có thay đổi ([docs/16](docs/16-kich-ban-cap-nhat.md)).
 
 Còn có thể nâng cấp:
 

@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 import vn.edu.tmdt.ai.common.ApiException;
 import vn.edu.tmdt.ai.common.ApiResponse;
+import vn.edu.tmdt.ai.config.AiMeters;
 import vn.edu.tmdt.ai.config.AiProperties;
 import vn.edu.tmdt.ai.domain.Answer;
 import vn.edu.tmdt.ai.domain.ChatMessageRow;
@@ -43,17 +44,19 @@ public class AiController {
     private final ChatRepository chat;
     private final IngestService ingest;
     private final AiProperties properties;
+    private final AiMeters meters;
 
     private static final String CHAT_LOGIN = "Vui lòng đăng nhập để trò chuyện với trợ lý AI";
     private static final String INTERESTS_LOGIN = "Bạn cần đăng nhập để lưu sở thích";
 
     public AiController(RagService rag, RecommendationService recommendations,
-                        ChatRepository chat, IngestService ingest, AiProperties properties) {
+                        ChatRepository chat, IngestService ingest, AiProperties properties, AiMeters meters) {
         this.rag = rag;
         this.recommendations = recommendations;
         this.chat = chat;
         this.ingest = ingest;
         this.properties = properties;
+        this.meters = meters;
     }
 
     public record ChatRequest(Long sessionId, String message) {
@@ -78,7 +81,9 @@ public class AiController {
     public Mono<ApiResponse<Answer>> chat(@Valid @RequestBody ChatRequest request,
                                           @RequestHeader(value = "X-User-Id", required = false) String userId) {
         Long id = requireUser(userId, CHAT_LOGIN);
-        return rag.ask(request.sessionId(), request.message(), id, null).map(ApiResponse::ok);
+        return rag.ask(request.sessionId(), request.message(), id, null)
+                .doOnNext(meters::answered)
+                .map(ApiResponse::ok);
     }
 
     @GetMapping("/chat/sessions")
@@ -108,6 +113,7 @@ public class AiController {
                                               @RequestHeader(value = "X-User-Id", required = false) String userId) {
         Long id = requireUser(userId, CHAT_LOGIN);
         return rag.feedback(request.messageId(), id, request.rating(), request.comment())
+                .doOnSuccess(done -> meters.rated(request.rating()))
                 .thenReturn(ApiResponse.ok("Cảm ơn bạn đã đánh giá", "ok"));
     }
 

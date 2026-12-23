@@ -85,13 +85,13 @@ Yêu cầu bổ sung 22/12 (Nui muốn áp dụng cho mọi web tương tự):
 
 ## 3. Giám sát và cập nhật tự động (bắt buộc khi thi)
 
-- [ ] 3.1 Mỗi service xuất metrics Prometheus (`/actuator/prometheus`).
-- [ ] 3.2 Thêm Prometheus + Grafana vào `docker-compose.yml`; dashboard dựng sẵn: service sống/chết, số request, độ trễ, tỉ lệ lỗi, số đơn, số câu hỏi AI, tỉ lệ fallback AI.
-- [ ] 3.3 CI: GitHub Actions chạy test mỗi lần push.
-- [ ] 3.4 CD: tự build và khởi động lại service thay đổi trên máy demo (cách làm theo lựa chọn ở mục 6).
-- [ ] 3.5 Kịch bản cập nhật soạn trước (`docs/16-kich-ban-cap-nhat.md`): mở Grafana → sửa thay đổi nhỏ nhìn thấy được → push → CI test → service tự cập nhật → Grafana thấy service khởi động lại, các service khác vẫn chạy → chạy smoke test.
-- [ ] 3.0 Giải thích cho Nui "cập nhật tự động" là gì (CI/CD, runner, khởi động lại từng service) trước khi làm 3.3–3.4.
-- [ ] 3.6 Diễn tập kịch bản ít nhất 2 lần trên máy sẽ dùng khi thi; ghi thời gian từng bước.
+- [x] 3.1 Mỗi service xuất metrics Prometheus (`/actuator/prometheus`, nhãn `application`/`version`, histogram độ trễ). Gateway để actuator ở cổng nội bộ 8091. Metrics nghiệp vụ: `ticketgo_bookings{status}`, `ticketgo_revenue_vnd` (OrderMetrics), `ticketgo_ai_answers_total`, `ticketgo_ai_feedback_total` (AiMeters).
+- [x] 3.2 Thêm Prometheus + Grafana vào `docker-compose.yml`; dashboard dựng sẵn: service sống/chết, số request, độ trễ, tỉ lệ lỗi, số đơn, số câu hỏi AI, tỉ lệ fallback AI.
+- [x] 3.3 CI: `.github/workflows/ci.yml` chạy test 7 service (matrix) + lint/build frontend mỗi lần push/PR.
+- [x] 3.4 CD: `.github/workflows/deploy.yml` (self-hosted runner, label `ticketgo`) gọi `scripts/deploy.ps1` (git diff → chỉ build service đổi, chờ healthy, smoke). Kịch bản demo: `scripts/demo-change.ps1` (giữ chỗ 10 → 15 phút).
+- [x] 3.5 Kịch bản cập nhật soạn trước (`docs/16-kich-ban-cap-nhat.md`): mở Grafana → sửa thay đổi nhỏ nhìn thấy được → push → CI test → service tự cập nhật → Grafana thấy service khởi động lại, các service khác vẫn chạy → chạy smoke test.
+- [x] 3.0 Giải thích cho Nui "cập nhật tự động" là gì (CI/CD, runner, khởi động lại từng service) trước khi làm 3.3–3.4.
+- [ ] 3.6 Diễn tập kịch bản ít nhất 2 lần trên máy sẽ dùng khi thi; ghi thời gian từng bước. Đã diễn tập 4 lần phần deploy cục bộ + kịch bản phụ sự cố (docs/16 mục 6). **Còn lại (Nui):** gộp vào main, cài runner, chạy trọn luồng push → CI → CD 2 lần.
 
 ## 4. Báo cáo
 

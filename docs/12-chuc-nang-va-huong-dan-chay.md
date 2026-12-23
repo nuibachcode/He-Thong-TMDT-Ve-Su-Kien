@@ -147,7 +147,7 @@ cd <thư-mục-dự-án>
 # 3. Build và chạy (lần đầu lâu vì phải tải image và thư viện)
 docker compose up -d --build
 
-# 4. Kiểm tra: đủ 12 container
+# 4. Kiểm tra: đủ 14 container (12 của hệ thống + Prometheus, Grafana)
 docker compose ps
 curl http://localhost:8080/api/health
 curl http://localhost:8080/api/ai/health
@@ -175,6 +175,8 @@ Voucher mẫu: `WELCOME10` (10%, đơn từ 500.000đ, giảm tối đa 300.000�
 
 RabbitMQ Management: http://localhost:15672 (`tmdt` / `tmdt123`).
 
+**Giám sát:** Grafana http://localhost:3000 mở thẳng dashboard "TicketGo - Giám sát hệ thống" (xem không cần đăng nhập; sửa: `admin` / `admin123`). Prometheus http://localhost:9090/targets phải thấy 7 service UP. Cập nhật tự động và kịch bản thi: [docs/16](16-kich-ban-cap-nhat.md).
+
 ### 2.2 Thử nhanh
 
 1. Đăng nhập khách hàng, đặt vé "Đêm nhạc Trịnh Công Sơn", nhập `WELCOME10`.
@@ -188,6 +190,7 @@ RabbitMQ Management: http://localhost:15672 (`tmdt` / `tmdt123`).
 docker compose logs -f                    # log toàn bộ
 docker compose logs -f order              # log một service
 docker compose up -d --build catalog      # build lại một service
+powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -NoPull -Services catalog   # như trên, gắn phiên bản + chờ healthy
 docker compose down                       # dừng, giữ dữ liệu
 docker compose down -v                    # dừng và XOÁ toàn bộ dữ liệu
 ```

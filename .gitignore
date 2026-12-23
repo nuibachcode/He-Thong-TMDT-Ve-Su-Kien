@@ -31,3 +31,6 @@ services/*/*.log
 
 # ===== Khac =====
 *.log
+
+# ===== Deploy state (scripts/deploy.ps1) =====
+.deploy/
