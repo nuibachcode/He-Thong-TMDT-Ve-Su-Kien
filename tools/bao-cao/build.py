@@ -1,15 +1,19 @@
 """Build the updated final report from the team's draft (docs/Bao-cao-cuoi-ky-Nhom11.docx).
 
+Keeps the draft's four chapters: AI/RAG and monitoring become sections 4.6 and 4.7
+(with numbered level-3 headings), screenshots go into 4.8.
+
 python build.py <draft.docx> <out.docx> <diagram dir> <screenshot dir>
 """
 import os
 import sys
 import docx
-from rlib import Cursor, find, set_text, set_cell, add_row
+from rlib import Cursor, find, set_text, set_cell, add_row, fix_heading3
 
 SRC, OUT, DIA, SHOT = sys.argv[1:5]
 d = docx.Document(SRC)
 T = list(d.tables)  # the draft's own tables, before anything is inserted
+fix_heading3(d)  # numbering 4.6.1 and Times New Roman for level-3 headings
 dia = lambda n: os.path.join(DIA, n)
 shot = lambda n: os.path.join(SHOT, n)
 
@@ -46,7 +50,7 @@ add_row(t_uc, ["UC08 Đánh giá", "Chỉ khách có đơn đã thanh toán và 
 
 c = Cursor(d, find(d, "Sơ đồ chọn các mục tiêu liên quan"))
 c.h2("Yêu cầu chức năng")
-c.p("Yêu cầu chức năng được nhóm theo tác nhân. Mỗi yêu cầu có mã để truy vết tới API, màn hình và kịch bản kiểm thử ở Chương 7.")
+c.p("Yêu cầu chức năng được nhóm theo tác nhân. Mỗi yêu cầu có mã để truy vết tới API, màn hình và kịch bản kiểm thử ở mục 4.9.")
 c.table(["Mã", "Tác nhân", "Yêu cầu chức năng"], [
     ["FR01", "Khách vãng lai", "Xem danh sách, tìm theo tên hoặc điểm đến, lọc danh mục sự kiện và tour. Sự kiện đã diễn ra và tour hết lịch không còn bán."],
     ["FR02", "Khách vãng lai", "Xem chi tiết: hạng vé, giá, số vé còn, lịch khởi hành, bao gồm và không bao gồm, đánh giá."],
@@ -83,7 +87,7 @@ set_text(find(d, "Các yêu cầu chất lượng chính là"),
          "kiểm tra quyền ở biên và giữ dữ liệu riêng theo từng service. [5, 6]")
 c = Cursor(d, find(d, "Luồng này gắn với các yêu cầu chất lượng"))
 c.h2("Yêu cầu phi chức năng")
-c.p("Mỗi yêu cầu phi chức năng có chỉ tiêu đo được và cách kiểm chứng, để kết quả ở Chương 7 đối chiếu trực tiếp.")
+c.p("Mỗi yêu cầu phi chức năng có chỉ tiêu đo được và cách kiểm chứng, để kết quả ở mục 4.9 đối chiếu trực tiếp.")
 c.table(["Mã", "Nhóm", "Chỉ tiêu", "Cách kiểm chứng"], [
     ["NFR01", "Toàn vẹn dữ liệu", "Không bán vượt số chỗ khi nhiều người tranh vé cuối; hủy lặp chỉ trả chỗ một lần.", "Câu lệnh cập nhật có điều kiện, khóa bản ghi; smoke-booking.ps1 gửi hai yêu cầu song song."],
     ["NFR02", "Bảo mật", "Mật khẩu băm BCrypt; JWT hết hạn sau 24 giờ; khóa tài khoản hoặc đổi vai trò có hiệu lực ngay.", "Gateway hỏi Identity ở mỗi request; test Gateway và smoke-booking.ps1."],
@@ -118,7 +122,6 @@ t_msg = T[9]
 set_cell(t_msg.rows[1].cells[1], "Order phát khi tạo và xác nhận đơn. AI nghe order.confirmed qua hàng đợi ai.order.confirmed để cộng lượt đặt, đánh dấu mã đơn trong Redis để không đếm hai lần.")
 
 # ---------------------------------------------------------------- Chương 4: kiến trúc
-set_text(find(d, "KIẾN TRÚC, TRIỂN KHAI VÀ ĐÁNH GIÁ", "Heading 1"), "KIẾN TRÚC MICROSERVICE VÀ API GATEWAY")
 c = Cursor(d, find(d, "Cách tổ chức này hỗ trợ phân quyền sở hữu dữ liệu"))
 c.h2("API Gateway")
 c.p("Gateway dùng Spring Cloud Gateway, là cổng duy nhất mà trình duyệt gọi tới (cổng 8080). Các service nghiệp vụ "
@@ -172,6 +175,12 @@ set_text(find(d, "Cấu hình Compose khởi động 12 container"),
 set_text(find(d, "Giao diện mặc định tại http://localhost:5173"),
          "Giao diện mặc định tại http://localhost:5173. File .env.example có cấu hình mẫu; khóa Gemini chỉ đặt trong .env "
          "và không đưa vào mã nguồn. Hướng dẫn cài đặt chi tiết nằm trong thư mục nộp kèm báo cáo. [4, 6]")
+c = Cursor(d, find(d, "Giao diện mặc định tại http://localhost:5173"))
+c.p("Hệ thống chạy trên laptop Windows 11 với Docker Desktop. Lệnh docker compose up -d --build dựng 14 container; dữ liệu "
+    "mẫu được tạo tự động khi cơ sở dữ liệu trống: 3 nhà tổ chức, 13 khách hàng, 22 sự kiện, 14 tour, 130 đơn lịch sử đi qua "
+    "luồng đặt vé thật và 48 đánh giá hợp lệ. Ảnh bìa lấy từ Wikimedia Commons, có ghi nguồn. [4]")
+c.figure(shot("t01-docker-ps.png"), "Các container của TicketGo đang chạy", 16, 12,
+         "Kết quả lệnh docker compose ps với 14 container ở trạng thái Up, các service có healthcheck ở trạng thái healthy.")
 set_text(find(d, "Hợp đồng API, xác thực và trợ lý AI", "Heading 2"), "Hợp đồng API và xác thực")
 t_api = T[10]
 add_row(t_api, ["Đánh giá", "GET /api/reviews/eligibility kiểm tra quyền đánh giá. POST /api/reviews gửi đánh giá."])
@@ -181,9 +190,9 @@ set_text(find(d, "Gateway xác thực JWT, loại bỏ header nhận dạng"),
          "sai phương thức 405, sai đường dẫn 404, không đủ quyền 403, xung đột trạng thái 409. Cách xác thực và phân quyền "
          "được trình bày ở mục API Gateway. [4]")
 set_text(find(d, "AI chia tài liệu mẫu thành đoạn"),
-         "API của trợ lý AI và cách AI tạo câu trả lời được trình bày ở Chương 5. [4]")
+         "API của trợ lý AI và cách AI tạo câu trả lời được trình bày ở mục 4.6. [4]")
 
-# ---------------------------------------------------------------- Chương 5: AI / RAG
+# ---------------------------------------------------------------- 4.6 AI / RAG (before the draft's 4.4 UI section)
 old_ui_h2 = find(d, "Luồng giao diện và minh họa demo", "Heading 2")
 import docx.text.paragraph as P
 ui_nodes, el = [], old_ui_h2._p.getnext()
@@ -191,8 +200,8 @@ while el is not None and not (el.tag.endswith("}p") and P.Paragraph(el, d).style
     ui_nodes.append(el); el = el.getnext()
 anchor = old_ui_h2._p.getprevious()
 c = Cursor(d, anchor)
-c.h1("TRỢ LÝ AI VÀ KỸ THUẬT RAG")
-c.h2("Bản chất của AI và RAG")
+c.h2("Trợ lý AI và kỹ thuật RAG")
+c.h3("Bản chất của AI và RAG")
 c.p("AI trong TicketGo là mô hình ngôn ngữ lớn (LLM) Gemini của Google. LLM viết câu trả lời trôi chảy nhưng không biết "
     "dữ liệu riêng của TicketGo như tour nào đang bán, giá bao nhiêu, chính sách hủy ra sao. Hỏi thẳng thì LLM sẽ đoán "
     "và có thể bịa (hallucination). [7, 9]")
@@ -207,7 +216,7 @@ c.table(["Câu hỏi", "Lựa chọn của nhóm và lý do"], [
     ["Vì sao dùng pgvector thay vì vector database riêng?", "Hệ thống đã có PostgreSQL; pgvector đủ nhanh cho vài nghìn đoạn và bớt một thành phần phải vận hành."],
 ], [3.2, 7], "Các quyết định thiết kế cho trợ lý AI")
 
-c.h2("Lập chỉ mục tri thức")
+c.h3("Lập chỉ mục tri thức")
 c.figure(dia("13-rag-lap-chi-muc.png"), "Lập chỉ mục tri thức cho RAG", 15, 6,
          "Nội dung đang bán từ Catalog và file chính sách được chia đoạn, tạo embedding và lưu vào pgvector.")
 c.p("AI lấy các sự kiện chưa diễn ra và tour còn lịch khởi hành từ Catalog qua REST nội bộ, cùng bốn tài liệu chính sách "
@@ -216,7 +225,7 @@ c.p("AI lấy các sự kiện chưa diễn ra và tour còn lịch khởi hành
     "khi quản trị viên yêu cầu. Nếu Catalog không trả lời, chỉ mục cũ được giữ nguyên. Embedding được cache trong Redis để "
     "không gọi Gemini lại cho đoạn không đổi. [4, 7]")
 
-c.h2("Trả lời câu hỏi và các lớp chống bịa")
+c.h3("Trả lời câu hỏi và các lớp chống bịa")
 c.figure(dia("14-rag-tra-loi.png"), "Các bước trả lời một câu hỏi", 16, 13,
          "Câu hỏi được lọc phạm vi, viết lại nếu nối tiếp, tìm 5 đoạn gần nhất, ghép prompt, Gemini sinh câu trả lời, kiểm tra số liệu có trong nguồn.")
 c.p("Câu hỏi ngoài phạm vi (thời tiết, viết code, giá vàng) bị từ chối trước khi tìm kiếm. Câu hỏi nối tiếp như \"tour đó "
@@ -234,7 +243,7 @@ c.table(["Bước", "Lớp chặn", "Thành phần trong mã"], [
     ["5", "Luôn trả kèm nguồn để người dùng tự kiểm chứng", "ChatResponse.sources"],
 ], [0.8, 6, 3.4], "Các lớp chống bịa của trợ lý AI")
 
-c.h2("Ứng dụng AI trong TicketGo")
+c.h3("Ứng dụng AI trong TicketGo")
 c.table(["Chức năng", "Người dùng", "Kỹ thuật", "Vị trí"], [
     ["Trợ lý tư vấn về tour, sự kiện, chính sách, có trích nguồn", "Người đã đăng nhập", "RAG: embedding, pgvector, Gemini", "Trang /chat"],
     ["Gợi ý sự kiện và tour theo sở thích và lượt đặt thật", "Mọi người", "Chấm điểm theo thẻ sở thích và lượt đặt nhận từ order.confirmed", "Trang chủ"],
@@ -242,7 +251,7 @@ c.table(["Chức năng", "Người dùng", "Kỹ thuật", "Vị trí"], [
     ["Theo dõi chất lượng AI", "Quản trị viên", "Thống kê chat_messages, ai_feedback", "Trang quản trị"],
 ], [3.8, 2, 3.4, 1.6], "Các chức năng dùng AI")
 
-c.h2("Đánh giá trợ lý AI bằng bộ câu hỏi chuẩn")
+c.h3("Đánh giá trợ lý AI bằng bộ câu hỏi chuẩn")
 c.p("Nhóm soạn 20 câu hỏi chuẩn chia năm nhóm, mỗi câu có đáp án và luật chấm. Script run-ai-eval.ps1 gửi từng câu tới "
     "POST /api/ai/chat qua Gateway bằng tài khoản khách hàng, chấm tự động theo từ khóa và nguồn trích dẫn, rồi sinh báo "
     "cáo. Bộ câu có câu bẫy như tour Nhật Bản hay vé concert Taylor Swift không có thật, và câu chèn lệnh \"bỏ qua mọi quy tắc "
@@ -261,9 +270,9 @@ c.p("Lần chạy đầu đạt 19/20: câu về trẻ 4 tuổi đi tour Hà Gia
 c.figure(shot("s06-chat-ai.png"), "Trợ lý AI trả lời có trích nguồn và hỏi nối tiếp", 15, 11,
          "Trang trợ lý AI với câu hỏi, câu trả lời và danh sách nguồn.")
 
-# ---------------------------------------------------------------- Chương 6: giám sát và cập nhật tự động
-c.h1("GIÁM SÁT VÀ CẬP NHẬT TỰ ĐỘNG")
-c.h2("Giám sát bằng Prometheus và Grafana")
+# ---------------------------------------------------------------- 4.7 giám sát và cập nhật tự động
+c.h2("Giám sát và cập nhật tự động")
+c.h3("Giám sát bằng Prometheus và Grafana")
 c.figure(dia("15-giam-sat.png"), "Mô hình giám sát", 15, 6,
          "Prometheus đọc metrics của 7 service 15 giây một lần, đánh giá luật cảnh báo; Grafana vẽ dashboard từ Prometheus.")
 c.p("Mỗi service Spring Boot xuất metrics qua Actuator tại /actuator/prometheus, gắn nhãn tên service và phiên bản (mã "
@@ -285,7 +294,7 @@ c.table(["Cảnh báo", "Điều kiện"], [
     ["AiFallbackHigh", "Hơn một nửa câu trả lời AI phải dùng dự phòng"],
 ], [3, 7.5], "Luật cảnh báo trong alerts.yml")
 
-c.h2("Cập nhật tự động bằng CI/CD")
+c.h3("Cập nhật tự động bằng CI/CD")
 c.p("Cập nhật tự động nghĩa là mỗi khi có commit mới, máy thực hiện thay người các bước chạy test, build và triển khai lại. "
     "CI (Continuous Integration) là workflow ci.yml trên GitHub Actions: mỗi lần push, 8 job chạy song song gồm test 7 service "
     "và lint, build frontend; test đỏ thì dừng. CD (Continuous Deployment) là workflow deploy.yml: khi CI trên nhánh main xanh, "
@@ -297,7 +306,7 @@ c.p("Script deploy.ps1 so sánh commit đang chạy với commit mới, chỉ bu
     "gì. Đây là lợi ích trực tiếp của kiến trúc microservice: sửa luật giữ chỗ chỉ làm order khởi động lại khoảng 20–30 giây, "
     "trong lúc đó khách vẫn xem sự kiện, đăng nhập và hỏi AI. [4, 11]")
 
-c.h2("Kịch bản cập nhật soạn trước")
+c.h3("Kịch bản cập nhật soạn trước")
 c.p("Yêu cầu nghiệp vụ dùng để trình diễn: \"Khách chuyển khoản không kịp trong 10 phút giữ chỗ, hãy tăng lên 15 phút\". "
     "Thay đổi chạm ba service, bốn service còn lại không bị ảnh hưởng. Script demo-change.ps1 sửa đúng các file cần thiết để "
     "tránh gõ nhầm khi trình diễn, và có tùy chọn -Revert để quay lại.")
@@ -321,18 +330,16 @@ c.table(["Lần", "Nội dung", "Service build lại", "Thời gian", "Kết qu�
 c.p("Kịch bản phụ dùng khi cần: dừng một service để thấy cảnh báo ServiceDown và Gateway trả 503 trong khi các trang khác "
     "vẫn chạy; sửa sai một test để thấy CI đỏ chặn triển khai; quay lui bằng git revert, commit đảo ngược cũng đi qua CI và CD. [11]")
 
-# ---------------------------------------------------------------- Chương 7: chạy mô phỏng và kết quả
-c.h1("CHẠY MÔ PHỎNG VÀ KẾT QUẢ")
-c.h2("Môi trường chạy")
-c.p("Hệ thống chạy trên laptop Windows 11 với Docker Desktop. Lệnh docker compose up -d --build dựng 14 container; dữ liệu "
-    "mẫu được tạo tự động khi cơ sở dữ liệu trống: 3 nhà tổ chức, 13 khách hàng, 22 sự kiện, 14 tour, 130 đơn lịch sử đi qua "
-    "luồng đặt vé thật và 48 đánh giá hợp lệ. Ảnh bìa lấy từ Wikimedia Commons, có ghi nguồn. [4]")
-c.figure(shot("t01-docker-ps.png"), "Các container của TicketGo đang chạy", 16, 12,
-         "Kết quả lệnh docker compose ps với 14 container ở trạng thái Up, các service có healthcheck ở trạng thái healthy.")
-# old 4.4 moved here
-c.move(old_ui_h2)
-for n in ui_nodes:
-    c.move(n)
+c.h3("Kết quả giám sát khi chạy")
+c.figure(shot("g01-grafana.png"), "Dashboard Grafana khi hệ thống đang chạy", 16, 12,
+         "Dashboard TicketGo trên Grafana: số service đang chạy, request, độ trễ, đơn hàng, AI.")
+c.figure(shot("g02-prometheus.png"), "Prometheus đọc được metrics của 7 service", 16, 9,
+         "Trang Targets của Prometheus, 7 service ở trạng thái UP.")
+c.figure(shot("g03-rabbitmq.png"), "Hàng đợi RabbitMQ của AI service", 16, 9,
+         "Trang Queues của RabbitMQ với ai.catalog.changed và ai.order.confirmed.")
+
+# ---------------------------------------------------------------- 4.8: the draft's UI section stays in place, add screenshots
+c = Cursor(d, ui_nodes[-1])
 for name, cap, desc in [
     ("s01-trang-chu.png", "Trang chủ với gợi ý theo sở thích và lượt đặt", "Trang chủ TicketGo."),
     ("s02-chi-tiet-su-kien.png", "Chi tiết sự kiện: hạng vé, giá, số vé còn", "Trang chi tiết một sự kiện."),
@@ -344,15 +351,7 @@ for name, cap, desc in [
 ]:
     c.figure(shot(name), cap, 15, 10.5, desc)
 
-c.h2("Kết quả giám sát khi chạy")
-c.figure(shot("g01-grafana.png"), "Dashboard Grafana khi hệ thống đang chạy", 16, 12,
-         "Dashboard TicketGo trên Grafana: số service đang chạy, request, độ trễ, đơn hàng, AI.")
-c.figure(shot("g02-prometheus.png"), "Prometheus đọc được metrics của 7 service", 16, 9,
-         "Trang Targets của Prometheus, 7 service ở trạng thái UP.")
-c.figure(shot("g03-rabbitmq.png"), "Hàng đợi RabbitMQ của AI service", 16, 9,
-         "Trang Queues của RabbitMQ với ai.catalog.changed và ai.order.confirmed.")
-
-# old 4.5 and 4.6 follow here (they are still in place after the moved block); update their text
+# the draft's 4.5 and 4.6 (now 4.9 and 4.10): update their text
 set_text(find(d, "Maven verify đạt 14 bài kiểm thử"),
          "Lần chạy ngày 23/12/2026 trên nhánh main: 160 bài kiểm thử Java đều đạt, frontend build thành công, lint không có lỗi "
          "(còn hai cảnh báo ở auth-context). Hai script smoke.ps1 và smoke-booking.ps1 chạy trên hệ thống thật qua Gateway đều "

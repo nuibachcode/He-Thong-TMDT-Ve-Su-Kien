@@ -71,6 +71,10 @@ class Cursor:
         return self.xml(f'<w:p {W}><w:pPr><w:pStyle w:val="Heading2"/>'
                         f'<w:numPr><w:ilvl w:val="1"/><w:numId w:val="10"/></w:numPr></w:pPr>{_runs(text)}</w:p>')
 
+    def h3(self, text):
+        return self.xml(f'<w:p {W}><w:pPr><w:pStyle w:val="Heading3"/>'
+                        f'<w:numPr><w:ilvl w:val="2"/><w:numId w:val="10"/></w:numPr></w:pPr>{_runs(text)}</w:p>')
+
     def p(self, text, style=None):
         ppr = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
         return self.xml(f'<w:p {W}>{ppr}{_runs(text)}</w:p>')
@@ -189,3 +193,33 @@ def add_row(table, cells):
     for shd in new.iter(qn("w:shd")):
         shd.set(qn("w:fill"), fill)
     return row
+
+
+def fix_heading3(doc):
+    """Give level 3 of the heading list (numId 10) the number 4.6.1 and make the
+    Heading 3 style match Heading 2 (body font, no theme font, left aligned)."""
+    numbering = doc.part.numbering_part.element
+    num = next(n for n in numbering.findall(qn("w:num")) if n.get(qn("w:numId")) == "10")
+    aid = num.find(qn("w:abstractNumId")).get(qn("w:val"))
+    absn = next(a for a in numbering.findall(qn("w:abstractNum")) if a.get(qn("w:abstractNumId")) == aid)
+    lvl = next(l for l in absn.findall(qn("w:lvl")) if l.get(qn("w:ilvl")) == "2")
+    for child in list(lvl):
+        lvl.remove(child)
+    for xml in ('<w:start w:val="1"/>', '<w:numFmt w:val="decimal"/>', '<w:suff w:val="space"/>',
+                '<w:lvlText w:val="%1.%2.%3."/>', '<w:lvlJc w:val="left"/>'):
+        lvl.append(parse_xml(xml.replace("/>", f" {W}/>", 1)))
+    st = doc.styles["Heading 3"].element
+    ppr, rpr = st.find(qn("w:pPr")), st.find(qn("w:rPr"))
+    for tag in ("w:rFonts", "w:sz", "w:szCs", "w:i", "w:iCs", "w:color"):
+        for el in rpr.findall(qn(tag)):
+            rpr.remove(el)
+    rpr.append(parse_xml(f'<w:sz {W} w:val="28"/>'))
+    rpr.append(parse_xml(f'<w:szCs {W} w:val="28"/>'))
+    for tag in ("w:spacing", "w:ind", "w:jc"):
+        for el in ppr.findall(qn(tag)):
+            ppr.remove(el)
+    # schema order in pPr: keepNext, keepLines, ..., spacing, ind, ..., jc, outlineLvl
+    out = ppr.find(qn("w:outlineLvl"))
+    for xml in (f'<w:spacing {W} w:before="120" w:after="60" w:line="269" w:lineRule="auto"/>',
+                f'<w:ind {W} w:firstLine="0"/>', f'<w:jc {W} w:val="left"/>'):
+        out.addprevious(parse_xml(xml))
