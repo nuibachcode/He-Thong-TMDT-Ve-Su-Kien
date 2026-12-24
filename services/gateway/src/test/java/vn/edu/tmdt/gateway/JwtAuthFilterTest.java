@@ -84,6 +84,18 @@ class JwtAuthFilterTest {
     }
 
     @Test
+    void knowledgeDocumentsApiIsAdminOnly() {
+        MockServerWebExchange customer =
+                run(identity("{\"active\":true}"), "/api/ai/documents", token("CUSTOMER"));
+        assertEquals(HttpStatus.FORBIDDEN, customer.getResponse().getStatusCode());
+        assertNull(forwarded);
+
+        MockServerWebExchange admin = run(identity("{\"active\":true}"), "/api/ai/documents", token("ADMIN"));
+        assertNull(admin.getResponse().getStatusCode());
+        assertNotNull(forwarded);
+    }
+
+    @Test
     void missingOrInvalidTokenGets401WithoutLookup() {
         JwtAuthFilter filter = identity("{\"active\":true}");
 

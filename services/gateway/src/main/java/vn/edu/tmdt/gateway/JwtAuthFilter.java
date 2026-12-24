@@ -203,7 +203,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
     private boolean allowedByRole(String path, String role) {
         if (path.startsWith("/api/admin/") || path.startsWith("/api/ai/metrics")
-                || path.startsWith("/api/ai/reindex")) {
+                || path.startsWith("/api/ai/reindex") || path.startsWith("/api/ai/documents")) {
             return "ADMIN".equals(role);
         }
         if (path.startsWith("/api/organizer/")) {

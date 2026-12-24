@@ -54,11 +54,12 @@ Sau khi thanh toán, thông báo xác nhận chỉ được **ghi ra log** của
 - Voucher: tạo (phần trăm hoặc số tiền cố định), bật/tắt, xoá.
 - Địa điểm: thêm, xoá.
 - Chỉ số AI (số câu hỏi, thời gian phản hồi, tỷ lệ dự phòng, điểm đánh giá) và nút reindex.
+- Kiến thức chatbot: thêm, sửa, xoá tài liệu chính sách/FAQ (`/api/ai/documents`, chỉ ADMIN). Mỗi thay đổi tự động lập lại chỉ mục ở nền.
 
 ### 1.5 AI / RAG
 
 - Trả lời kèm trích nguồn, từ chối câu ngoài phạm vi, giới hạn 20 câu/phút, cache bằng Redis.
-- Chỉ mục gồm sự kiện/tour đang công bố (lấy từ catalog qua `GET /internal/content/published`) và chính sách trong file seed. Lập lại khi AI khởi động, khi catalog báo thay đổi hoặc khi admin bấm reindex.
+- Chỉ mục gồm sự kiện/tour đang công bố (lấy từ catalog qua `GET /internal/content/published`) và tài liệu chính sách/FAQ lưu trong bảng `knowledge_documents` của `ai_db`. Khi bảng còn rỗng, AI nạp một lần 4 chính sách mẫu từ `policies.json`; sau đó DB là nguồn duy nhất và admin quản lý qua trang Admin. Nếu xoá hết tài liệu, lần khởi động sau sẽ nạp lại bộ mẫu, nên hãy tắt (`active = false`) thay vì xoá hết. Lập lại khi AI khởi động, khi catalog báo thay đổi hoặc khi admin bấm reindex.
 - Gợi ý bỏ qua sự kiện đã bắt đầu và tour có mọi lịch khởi hành đã đến ngày.
 - Xem lại hội thoại của khách vãng lai cần đúng `X-Guest-Key` của phiên đó.
 - `AI_PROVIDER=mock` (mặc định): trả lời trích xuất, không cần Internet hay API key.
@@ -92,7 +93,7 @@ Lời gọi nội bộ cần lưu ý:
 | # | Vấn đề | Ảnh hưởng |
 | --- | --- | --- |
 | 1 | Reindex AI xoá chỉ mục rồi chèn lại từng đoạn, không nằm trong một transaction. Reindex do catalog báo thay đổi chỉ thử lại 3 lần | Trong lúc lập chỉ mục hoặc khi lỗi giữa chừng, chat có thể thiếu dữ liệu. Hết lượt thử thì phải chờ thay đổi tiếp theo, khởi động lại AI hoặc admin bấm reindex |
-| 2 | `policies.json` đã lỗi thời: nhắc MoMo và quy trình hoàn tiền, trong khi hệ thống chỉ có MOCK, VNPay Sandbox và không hoàn tiền | Chat có thể trả lời sai về thanh toán, hoàn tiền. Huỷ đơn không trả lại tiền |
+| 2 | Bộ chính sách mẫu (`policies.json`, dùng để nạp lần đầu vào DB) đã lỗi thời: nhắc MoMo và quy trình hoàn tiền, trong khi hệ thống chỉ có MOCK, VNPay Sandbox và không hoàn tiền | Chat có thể trả lời sai về thanh toán, hoàn tiền cho đến khi admin sửa tài liệu trong mục Kiến thức chatbot. Huỷ đơn không trả lại tiền |
 | 3 | Bị đăng xuất cưỡng bức khi đang chat thì trang chat vẫn giữ phiên chat cũ | Câu hỏi tiếp theo bị từ chối cho đến khi bấm **+ Hội thoại mới** hoặc rời trang chat |
 | 4 | Giảm số vé/số chỗ đúng lúc đang có người đặt: kiểm tra số đã bán và lưu số mới không cùng một bước | Số lượng hiển thị ở catalog có thể thấp hơn số đã bán. Không bán quá số vé |
 | 5 | Tải lại trang khi identity không hoạt động thì giao diện giữ token nhưng chưa có thông tin người dùng | Tạm hiển thị như chưa đăng nhập, tự thử lại mỗi 5 giây và khôi phục phiên khi identity hoạt động lại |

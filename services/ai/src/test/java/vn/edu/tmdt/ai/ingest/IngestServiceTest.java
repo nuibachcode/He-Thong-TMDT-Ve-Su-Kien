@@ -30,12 +30,14 @@ import reactor.core.publisher.Sinks;
 import vn.edu.tmdt.ai.cache.AnswerCache;
 import vn.edu.tmdt.ai.config.AiProperties;
 import vn.edu.tmdt.ai.domain.EventCard;
+import vn.edu.tmdt.ai.domain.KnowledgeDocument;
 import vn.edu.tmdt.ai.domain.Recommendation;
 import vn.edu.tmdt.ai.domain.TourCard;
 import vn.edu.tmdt.ai.provider.EmbeddingRouter;
 import vn.edu.tmdt.ai.provider.LexicalEmbeddingProvider;
 import vn.edu.tmdt.ai.recommendation.RecommendationService;
 import vn.edu.tmdt.ai.repository.EventCardRepository;
+import vn.edu.tmdt.ai.repository.KnowledgeDocumentRepository;
 import vn.edu.tmdt.ai.repository.KnowledgeRepository;
 import vn.edu.tmdt.ai.repository.TourCardRepository;
 import vn.edu.tmdt.ai.repository.UserInterestsRepository;
@@ -46,6 +48,7 @@ class IngestServiceTest {
 
     private final CatalogClient catalog = mock(CatalogClient.class);
     private final KnowledgeRepository knowledge = mock(KnowledgeRepository.class);
+    private final KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
     private final EventCardRepository eventCards = mock(EventCardRepository.class);
     private final TourCardRepository tourCards = mock(TourCardRepository.class);
     private final AnswerCache answerCache = mock(AnswerCache.class);
@@ -61,9 +64,11 @@ class IngestServiceTest {
                 new AiProperties.Cache(false, 900), null);
         EmbeddingRouter embedding = new EmbeddingRouter(properties, null,
                 new LexicalEmbeddingProvider(properties), null);
-        ingest = new IngestService(new SeedLoader(new ObjectMapper()), catalog, knowledge, embedding,
-                eventCards, tourCards, answerCache);
+        ingest = new IngestService(new SeedLoader(new ObjectMapper()), catalog, knowledge, documents,
+                embedding, eventCards, tourCards, answerCache);
 
+        when(documents.findActive()).thenReturn(Flux.just(document(1L, "chinh-sach-hoan-ve", "Chính sách hoàn vé",
+                "Hoàn vé trước 7 ngày.", List.of("hoàn vé"))));
         when(knowledge.deleteAll()).thenReturn(Mono.empty());
         when(knowledge.insert(anyString(), anyLong(), anyString(), any(), anyString(), anyString(),
                 anyString(), any())).thenAnswer(call -> {
@@ -151,6 +156,58 @@ class IngestServiceTest {
     }
 
     @Test
+    void buildsPolicyRowsFromActiveDatabaseDocuments() {
+        content(List.of(), List.of(tour(1L, "tour-a", "Tour A", 10)));
+        List<String> contents = new ArrayList<>();
+        List<Long> ids = new ArrayList<>();
+        when(knowledge.insert(org.mockito.ArgumentMatchers.eq("POLICY"), anyLong(), anyString(), isNull(),
+                anyString(), anyString(), anyString(), any())).thenAnswer(call -> {
+                    ids.add(call.getArgument(1));
+                    contents.add(call.getArgument(4));
+                    return Mono.empty();
+                });
+
+        ingest.reindexAll().block();
+
+        assertThat(ids).containsOnly(1L);
+        assertThat(contents).isNotEmpty().allMatch(text -> text.startsWith("Chính sách hoàn vé\n"));
+        assertThat(String.join("\n", contents)).contains("Chính sách: Chính sách hoàn vé",
+                "Hoàn vé trước 7 ngày.", "Từ khóa: hoàn vé");
+    }
+
+    @Test
+    void reindexReadsOnlyActiveDocuments() {
+        content(List.of(), List.of(tour(1L, "tour-a", "Tour A", 10)));
+
+        ingest.reindexAll().block();
+
+        verify(documents).findActive();
+        verify(documents, never()).findAll();
+    }
+
+    @Test
+    void seedsPoliciesOnlyWhenTableIsEmpty() {
+        when(documents.count()).thenReturn(Mono.just(0L));
+        when(documents.insert(anyString(), anyString(), anyString(), any(), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(Mono.empty());
+
+        ingest.seedDocumentsIfEmpty().block();
+
+        verify(documents, times(4)).insert(anyString(), anyString(), anyString(), any(),
+                org.mockito.ArgumentMatchers.eq(true));
+    }
+
+    @Test
+    void doesNotSeedWhenDocumentsExist() {
+        when(documents.count()).thenReturn(Mono.just(2L));
+
+        ingest.seedDocumentsIfEmpty().block();
+
+        verify(documents, never()).insert(anyString(), anyString(), anyString(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
     void mergesRequestsArrivingDuringARunIntoOneFollowUp() {
         Sinks.One<CatalogClient.Content> first = Sinks.one();
         CatalogClient.Content empty = new CatalogClient.Content(List.of(), List.of());
@@ -191,6 +248,10 @@ class IngestServiceTest {
 
         assertThat(result).extracting(Recommendation::title).containsExactly("Tour Phú Quốc", "Tour Hội An");
         assertThat(result).allMatch(item -> item.reason().startsWith("Phù hợp sở thích"));
+    }
+
+    static KnowledgeDocument document(Long id, String slug, String title, String content, List<String> tags) {
+        return new KnowledgeDocument(id, slug, title, content, tags, true, null, null);
     }
 
     private RecommendationService recommendations() {

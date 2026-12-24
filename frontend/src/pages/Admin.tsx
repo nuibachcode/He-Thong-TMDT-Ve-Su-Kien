@@ -2,22 +2,34 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   adminAiMetrics,
+  adminCreateKnowledgeDoc,
   adminCreateVenue,
   adminCreateVoucher,
+  adminDeleteKnowledgeDoc,
   adminDeleteVenue,
   adminDeleteVoucher,
+  adminListKnowledgeDocs,
   adminPending,
   adminReindexAi,
   adminSetContentStatus,
   adminSetUserStatus,
   adminStats,
   adminToggleVoucher,
+  adminUpdateKnowledgeDoc,
   adminUsers,
   adminVenues,
   adminVouchers,
   getErrorMessage,
 } from '../lib/api'
-import { formatCurrency } from '../lib/format'
+import { formatCurrency, formatDateTime } from '../lib/format'
+
+const emptyDocForm = { title: '', content: '', tags: '', active: true }
+
+const parseTags = (raw: string) =>
+  raw
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
 
 export default function Admin() {
   const client = useQueryClient()
@@ -31,6 +43,8 @@ export default function Admin() {
     minOrderAmount: 0,
   })
   const [venueForm, setVenueForm] = useState({ name: '', address: '', city: 'TP. Hồ Chí Minh', capacity: 500 })
+  const [docForm, setDocForm] = useState(emptyDocForm)
+  const [editingDocId, setEditingDocId] = useState<number | null>(null)
 
   const stats = useQuery({ queryKey: ['admin-stats'], queryFn: adminStats })
   const metrics = useQuery({ queryKey: ['admin-ai'], queryFn: adminAiMetrics })
@@ -38,6 +52,7 @@ export default function Admin() {
   const users = useQuery({ queryKey: ['admin-users'], queryFn: adminUsers })
   const vouchers = useQuery({ queryKey: ['admin-vouchers'], queryFn: adminVouchers })
   const venues = useQuery({ queryKey: ['admin-venues'], queryFn: adminVenues })
+  const docs = useQuery({ queryKey: ['admin-knowledge-docs'], queryFn: adminListKnowledgeDocs })
   const failedLoads = [
     { label: 'thống kê', query: stats },
     { label: 'chỉ số AI', query: metrics },
@@ -45,6 +60,7 @@ export default function Admin() {
     { label: 'người dùng', query: users },
     { label: 'voucher', query: vouchers },
     { label: 'địa điểm', query: venues },
+    { label: 'kiến thức chatbot', query: docs },
   ].filter(({ query }) => query.isError)
 
   const reindex = useMutation({
@@ -89,6 +105,41 @@ export default function Admin() {
   const deleteVenue = useMutation({
     mutationFn: adminDeleteVenue,
     onSuccess: () => client.invalidateQueries({ queryKey: ['admin-venues'] }),
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const resetDocForm = () => {
+    setDocForm(emptyDocForm)
+    setEditingDocId(null)
+  }
+
+  const saveDoc = useMutation({
+    mutationFn: () => {
+      const payload = {
+        title: docForm.title,
+        content: docForm.content,
+        tags: parseTags(docForm.tags),
+        active: docForm.active,
+      }
+      return editingDocId === null
+        ? adminCreateKnowledgeDoc(payload)
+        : adminUpdateKnowledgeDoc(editingDocId, payload)
+    },
+    onSuccess: () => {
+      resetDocForm()
+      setError('')
+      client.invalidateQueries({ queryKey: ['admin-knowledge-docs'] })
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  })
+
+  const deleteDoc = useMutation({
+    mutationFn: adminDeleteKnowledgeDoc,
+    onSuccess: (_data, id) => {
+      if (id === editingDocId) resetDocForm()
+      setError('')
+      client.invalidateQueries({ queryKey: ['admin-knowledge-docs'] })
+    },
     onError: (err) => setError(getErrorMessage(err)),
   })
 
@@ -350,6 +401,105 @@ export default function Admin() {
           </div>
         </section>
       </div>
+
+      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-slate-900">Kiến thức chatbot</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Mọi thay đổi sẽ tự động được reindex ở chế độ nền, chatbot sẽ dùng nội dung mới sau ít phút.
+        </p>
+        <form
+          className="mt-3 grid gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveDoc.mutate()
+          }}
+        >
+          <input
+            required
+            maxLength={300}
+            placeholder="Tiêu đề"
+            value={docForm.title}
+            onChange={(e) => setDocForm({ ...docForm, title: e.target.value })}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <textarea
+            required
+            rows={6}
+            maxLength={20000}
+            placeholder="Nội dung (chính sách, FAQ...)"
+            value={docForm.content}
+            onChange={(e) => setDocForm({ ...docForm, content: e.target.value })}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <input
+            placeholder="Từ khóa, cách nhau bằng dấu phẩy (tối đa 10)"
+            value={docForm.tags}
+            onChange={(e) => setDocForm({ ...docForm, tags: e.target.value })}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={docForm.active}
+              onChange={(e) => setDocForm({ ...docForm, active: e.target.checked })}
+            />
+            Đang áp dụng
+          </label>
+          <div className="flex gap-2">
+            <button
+              disabled={saveDoc.isPending}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+            >
+              {saveDoc.isPending ? 'Đang lưu...' : editingDocId === null ? 'Thêm tài liệu' : 'Cập nhật tài liệu'}
+            </button>
+            {editingDocId !== null && (
+              <button
+                type="button"
+                onClick={resetDocForm}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700"
+              >
+                Hủy sửa
+              </button>
+            )}
+          </div>
+        </form>
+        <div className="mt-4 max-h-80 space-y-2 overflow-auto text-sm">
+          {docs.data?.length === 0 && <p className="text-slate-500">Chưa có tài liệu nào.</p>}
+          {docs.data?.map((d) => (
+            <div key={d.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-slate-800">{d.title}</p>
+                <p className="text-xs text-slate-500">
+                  {d.tags.length > 0 ? d.tags.join(', ') : 'Không có từ khóa'} · Cập nhật {formatDateTime(d.updatedAt)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={`text-xs font-semibold ${d.active ? 'text-emerald-600' : 'text-slate-400'}`}>
+                  {d.active ? 'Đang áp dụng' : 'Đã tắt'}
+                </span>
+                <button
+                  onClick={() => {
+                    setEditingDocId(d.id)
+                    setDocForm({ title: d.title, content: d.content, tags: d.tags.join(', '), active: d.active })
+                  }}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
+                >
+                  Sửa
+                </button>
+                <button
+                  disabled={deleteDoc.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Xóa tài liệu "${d.title}"?`)) deleteDoc.mutate(d.id)
+                  }}
+                  className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs text-rose-600 disabled:opacity-50"
+                >
+                  Xóa
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

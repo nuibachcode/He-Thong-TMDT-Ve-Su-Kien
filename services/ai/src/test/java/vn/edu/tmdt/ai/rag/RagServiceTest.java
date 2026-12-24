@@ -36,6 +36,7 @@ import vn.edu.tmdt.ai.provider.GeminiLlmProvider;
 import vn.edu.tmdt.ai.provider.LexicalEmbeddingProvider;
 import vn.edu.tmdt.ai.repository.ChatRepository;
 import vn.edu.tmdt.ai.repository.EventCardRepository;
+import vn.edu.tmdt.ai.repository.KnowledgeDocumentRepository;
 import vn.edu.tmdt.ai.repository.KnowledgeRepository;
 import vn.edu.tmdt.ai.repository.TourCardRepository;
 
@@ -215,7 +216,14 @@ class RagServiceTest {
         when(catalog.published()).thenReturn(Mono.just(catalogContent()));
         EventCardRepository eventCards = mock(EventCardRepository.class, call -> Flux.empty());
         TourCardRepository tourCards = mock(TourCardRepository.class, call -> Flux.empty());
-        new IngestService(new SeedLoader(new ObjectMapper()), catalog, knowledge, embedding, eventCards,
+        SeedLoader seedLoader = new SeedLoader(new ObjectMapper());
+        KnowledgeDocumentRepository documents = mock(KnowledgeDocumentRepository.class);
+        when(documents.findActive()).thenReturn(Flux.defer(() -> Flux.fromIterable(
+                seedLoader.load().block().policies().stream()
+                        .map(policy -> new vn.edu.tmdt.ai.domain.KnowledgeDocument(policy.id(), policy.slug(),
+                                policy.title(), policy.content(), policy.tags(), true, null, null))
+                        .toList())));
+        new IngestService(seedLoader, catalog, knowledge, documents, embedding, eventCards,
                 tourCards, cache).reindexAll().block();
 
         ChatRepository chat = mock(ChatRepository.class);

@@ -30,14 +30,16 @@ import vn.edu.tmdt.ai.cache.AnswerCache;
 import vn.edu.tmdt.ai.common.ApiException;
 import vn.edu.tmdt.ai.common.TextNormalizer;
 import vn.edu.tmdt.ai.domain.EventCard;
+import vn.edu.tmdt.ai.domain.KnowledgeDocument;
 import vn.edu.tmdt.ai.domain.TourCard;
 import vn.edu.tmdt.ai.provider.EmbeddingRouter;
 import vn.edu.tmdt.ai.repository.EventCardRepository;
+import vn.edu.tmdt.ai.repository.KnowledgeDocumentRepository;
 import vn.edu.tmdt.ai.repository.KnowledgeRepository;
 import vn.edu.tmdt.ai.repository.TourCardRepository;
 
 /**
- * Ingest: published events/tours from catalog plus bundled policies -> chunk -> embedding -> pgvector.
+ * Ingest: published events/tours from catalog plus admin-managed policy documents -> chunk -> embedding -> pgvector.
  * Also replaces the MongoDB cards used by recommendation.
  */
 @Service
@@ -62,6 +64,7 @@ public class IngestService {
     private final SeedLoader seedLoader;
     private final CatalogClient catalog;
     private final KnowledgeRepository knowledge;
+    private final KnowledgeDocumentRepository documents;
     private final EmbeddingRouter embedding;
     private final EventCardRepository eventCards;
     private final TourCardRepository tourCards;
@@ -71,11 +74,12 @@ public class IngestService {
     private final AtomicBoolean pending = new AtomicBoolean(false);
 
     public IngestService(SeedLoader seedLoader, CatalogClient catalog, KnowledgeRepository knowledge,
-                         EmbeddingRouter embedding, EventCardRepository eventCards,
+                         KnowledgeDocumentRepository documents, EmbeddingRouter embedding, EventCardRepository eventCards,
                          TourCardRepository tourCards, AnswerCache answerCache) {
         this.seedLoader = seedLoader;
         this.catalog = catalog;
         this.knowledge = knowledge;
+        this.documents = documents;
         this.embedding = embedding;
         this.eventCards = eventCards;
         this.tourCards = tourCards;
@@ -94,8 +98,8 @@ public class IngestService {
             }
             // This run reads the catalog from now on, so it covers every earlier request.
             pending.set(false);
-            return Mono.zip(seedLoader.load(), catalog.published())
-                    .flatMap(tuple -> rebuild(tuple.getT1(), tuple.getT2()))
+            return Mono.zip(seedLoader.load(), catalog.published(), documents.findActive().collectList())
+                    .flatMap(tuple -> rebuild(tuple.getT1(), tuple.getT2(), tuple.getT3()))
                     .doFinally(signal -> {
                         running.set(false);
                         runPending();
@@ -120,6 +124,21 @@ public class IngestService {
                         error -> log.warn("Reindex theo yeu cau loi: {}", error.getMessage()));
     }
 
+    /** Copies the bundled policies into the database once, only while the table is empty. */
+    public Mono<Void> seedDocumentsIfEmpty() {
+        return documents.count().flatMap(total -> {
+            if (total > 0) {
+                return Mono.<Void>empty();
+            }
+            return seedLoader.load()
+                    .flatMapMany(seed -> Flux.fromIterable(seed.policies()))
+                    .concatMap(policy -> documents.insert(policy.slug(), policy.title(), policy.content(),
+                            policy.tags(), true))
+                    .doOnComplete(() -> log.info("Da nap chinh sach mac dinh vao knowledge_documents"))
+                    .then();
+        });
+    }
+
     public Mono<Long> count() {
         return knowledge.count();
     }
@@ -128,8 +147,9 @@ public class IngestService {
         return embedding.providerName();
     }
 
-    private Mono<Summary> rebuild(SeedLoader.Loaded seed, CatalogClient.Content content) {
-        return buildRows(seed, content)
+    private Mono<Summary> rebuild(SeedLoader.Loaded seed, CatalogClient.Content content,
+                                  List<KnowledgeDocument> policies) {
+        return buildRows(seed, content, policies)
                 .flatMap(rows -> replaceCards(seed, content)
                         .then(knowledge.deleteAll())
                         .thenMany(Flux.fromIterable(rows)
@@ -240,7 +260,8 @@ public class IngestService {
         return List.copyOf(tags);
     }
 
-    private Mono<List<ChunkRow>> buildRows(SeedLoader.Loaded seed, CatalogClient.Content published) {
+    private Mono<List<ChunkRow>> buildRows(SeedLoader.Loaded seed, CatalogClient.Content published,
+                                           List<KnowledgeDocument> policies) {
         List<SourceDoc> docs = new ArrayList<>();
         Map<String, SeedLoader.EventSeed> eventSeeds = seed.events().stream()
                 .collect(Collectors.toMap(SeedLoader.EventSeed::slug, Function.identity()));
@@ -254,7 +275,7 @@ public class IngestService {
             docs.add(new SourceDoc("TOUR", tour.id(), clip(tour.title()), clip("/tours/" + tour.slug()),
                     tourText(tour, tourTags(tour, tourSeeds.get(tour.slug())))));
         }
-        for (SeedLoader.PolicySeed policy : seed.policies()) {
+        for (KnowledgeDocument policy : policies) {
             docs.add(new SourceDoc("POLICY", policy.id(), clip(policy.title()), null, policyText(policy)));
         }
 
@@ -336,7 +357,7 @@ public class IngestService {
                 join(tour.excluded()), departures, join(tags));
     }
 
-    private String policyText(SeedLoader.PolicySeed policy) {
+    private String policyText(KnowledgeDocument policy) {
         return """
                 Chính sách: %s
                 %s

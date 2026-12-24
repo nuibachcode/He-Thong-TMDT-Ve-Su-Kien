@@ -6,12 +6,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 import vn.edu.tmdt.ai.ingest.IngestService;
 
 /**
- * Always rebuilds the index on startup, in the background. The previous index stays in use until
- * the catalog answers.
+ * On startup, in the background: seeds policy documents when the table is empty, then rebuilds the
+ * index. The previous index stays in use until the catalog answers.
  */
 @Component
 public class DataInitializer implements ApplicationRunner {
@@ -30,7 +31,8 @@ public class DataInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        ingest.reindex()
+        // Seeding is idempotent, so it is safe inside the retried unit; it always precedes the reindex.
+        Mono.defer(() -> ingest.seedDocumentsIfEmpty().then(ingest.reindex()))
                 .retryWhen(Retry.backoff(Long.MAX_VALUE, FIRST_RETRY).maxBackoff(MAX_RETRY))
                 .repeatWhen(completed -> completed.delayElements(FIRST_RETRY))
                 .takeUntil(IngestService.Summary::complete)

@@ -1,16 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { askAi, getChatMessages, getErrorMessage, listChatSessions, sendFeedback } from '../lib/api'
-import type { ChatSession, Citation } from '../lib/api'
-
-type Message = {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  citations?: Citation[]
-  messageId?: number
-  meta?: string
-}
+import ChatCarousel from '../components/ChatCarousel'
+import { useSharedChat } from '../features/chat/chat-context'
 
 const suggestions = [
   'Tour Đà Lạt 3 ngày và 4 ngày khác nhau thế nào?',
@@ -19,95 +10,13 @@ const suggestions = [
 ]
 
 export default function Chat() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content:
-        'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách huỷ vé hoặc so sánh các tour.',
-    },
-  ])
+  const { messages, sessionId, sessions, loading, error, send, vote, startNew, loadSession } = useSharedChat()
   const [input, setInput] = useState('')
-  const [sessionId, setSessionId] = useState<number | undefined>()
-  const [sessions, setSessions] = useState<ChatSession[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
-  const refreshSessions = () => {
-    listChatSessions()
-      .then(setSessions)
-      .catch(() => {})
-  }
-
-  useEffect(() => {
-    refreshSessions()
-  }, [])
-
-  const loadSession = async (id: number) => {
-    setError('')
-    try {
-      const rows = await getChatMessages(id)
-      setSessionId(id)
-      setMessages(
-        rows.map((r) => ({
-          id: `h-${r.id}`,
-          role: r.role === 'user' ? 'user' : 'assistant',
-          content: r.content,
-          messageId: r.id,
-        })),
-      )
-    } catch (err) {
-      setError(getErrorMessage(err))
-    }
-  }
-
-  const startNew = () => {
-    setSessionId(undefined)
-    setMessages([
-      {
-        id: 'welcome',
-        role: 'assistant',
-        content:
-          'Xin chào! Mình là trợ lý của TicketGo. Bạn có thể hỏi về giá, lịch khởi hành, chính sách huỷ vé hoặc so sánh các tour.',
-      },
-    ])
-  }
-
-  const send = async (text: string) => {
-    const question = text.trim()
-    if (!question || loading) return
+  const submit = (text: string) => {
+    if (!text.trim() || loading) return
     setInput('')
-    setError('')
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', content: question }])
-    setLoading(true)
-    try {
-      const result = await askAi(question, sessionId)
-      setSessionId(result.sessionId)
-      refreshSessions()
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${result.messageId}`,
-          role: 'assistant',
-          content: result.answer,
-          citations: result.citations,
-          messageId: result.messageId,
-          meta: `${result.provider} · ${result.latencyMs} ms${result.fallback ? ' · dự phòng' : ''}`,
-        },
-      ])
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const vote = async (messageId: number, rating: number) => {
-    try {
-      await sendFeedback(messageId, rating)
-    } catch {
-      // bo qua loi danh gia
-    }
+    void send(text)
   }
 
   return (
@@ -155,6 +64,10 @@ export default function Chat() {
               {message.content}
             </div>
 
+            {message.role === 'assistant' && (
+              <ChatCarousel citations={message.citations} refused={message.refused} />
+            )}
+
             {message.citations && message.citations.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {message.citations.map((citation) =>
@@ -201,7 +114,7 @@ export default function Chat() {
         {suggestions.map((suggestion) => (
           <button
             key={suggestion}
-            onClick={() => send(suggestion)}
+            onClick={() => submit(suggestion)}
             className="rounded-full border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
           >
             {suggestion}
@@ -213,7 +126,7 @@ export default function Chat() {
         className="mt-3 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          send(input)
+          submit(input)
         }}
       >
         <input

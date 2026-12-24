@@ -418,6 +418,30 @@ export const adminSetContentStatus = (type: string, id: number, status: string) 
 export const adminAiMetrics = () => unwrap(api.get<ApiEnvelope<AiMetrics>>('/ai/metrics'))
 export const adminReindexAi = () =>
   unwrap(api.post<ApiEnvelope<{ chunks: number; provider: string }>>('/ai/reindex'))
+export type KnowledgeDocument = {
+  id: number
+  slug: string
+  title: string
+  content: string
+  tags: string[]
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+export type KnowledgeDocumentInput = {
+  title: string
+  content: string
+  tags: string[]
+  active: boolean
+}
+export const adminListKnowledgeDocs = () =>
+  unwrap(api.get<ApiEnvelope<KnowledgeDocument[]>>('/ai/documents'))
+export const adminCreateKnowledgeDoc = (payload: KnowledgeDocumentInput) =>
+  unwrap(api.post<ApiEnvelope<KnowledgeDocument>>('/ai/documents', payload))
+export const adminUpdateKnowledgeDoc = (id: number, payload: KnowledgeDocumentInput) =>
+  unwrap(api.put<ApiEnvelope<KnowledgeDocument>>(`/ai/documents/${id}`, payload))
+export const adminDeleteKnowledgeDoc = (id: number) =>
+  unwrap(api.delete<ApiEnvelope<string>>(`/ai/documents/${id}`))
 export const adminVouchers = () => unwrap(api.get<ApiEnvelope<VoucherItem[]>>('/admin/vouchers'))
 export const adminCreateVoucher = (payload: {
   code: string

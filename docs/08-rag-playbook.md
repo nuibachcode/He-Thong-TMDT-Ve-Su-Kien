@@ -32,7 +32,7 @@ flowchart LR
 |---|---|
 | Tour | Mỗi mục lớn = 1 chunk: "Tổng quan", "Lịch trình ngày 1..n", "Bao gồm", "Không bao gồm", "Chính sách huỷ" |
 | Sự kiện | "Giới thiệu", "Thông tin tổ chức", "Loại vé & giá", "Lưu ý khi tham dự" |
-| FAQ / Policy | Mỗi câu hỏi–trả lời = 1 chunk (300–500 token) |
+| FAQ / Policy | Mỗi câu hỏi–trả lời = 1 chunk (300–500 token). Nguồn là bảng `knowledge_documents` (admin quản lý qua `/api/ai/documents`), không đọc từ file; `policies.json` chỉ dùng nạp lần đầu khi bảng rỗng |
 
 Quy tắc: **mỗi chunk phải tự đứng một mình được** (không phụ thuộc chunk trước), vì truy vấn chỉ lấy top-k rời rạc.
 

@@ -1,0 +1,15 @@
+{
+  "workflow_id": "rag-knowledge-db",
+  "plan_version": 1,
+  "status": "APPROVED_BY_USER_IN_CHAT",
+  "approval_note": "User said 'triển khai các phần theo kế hoạch trước' on 2026-12-24; live-inventory lookup explicitly excluded",
+  "scope": [
+    "services/ai: table knowledge_documents, repository, one-time seed from policies.json when empty",
+    "services/ai: IngestService reads active policies from DB; SeedLoader keeps events/tours only (+ policies for first seed)",
+    "services/ai: ADMIN-only CRUD /api/ai/documents, triggers ingest.requestReindex()",
+    "frontend: Admin.tsx section 'Kiến thức chatbot' + api.ts functions",
+    "docs: 08-rag-playbook.md, 12-chuc-nang-va-huong-dan-chay.md"
+  ],
+  "out_of_scope": ["transaction for reindex", "live inventory lookup", "file upload", "new dependencies", "commit/push"],
+  "tasks": ["DEV-BACKEND", "DEV-FRONTEND", "DEV-DOCS", "TEST", "REVIEW"]
+}
