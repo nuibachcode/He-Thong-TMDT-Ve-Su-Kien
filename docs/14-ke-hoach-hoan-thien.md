@@ -1,5 +1,7 @@
 # Kế hoạch hoàn thiện TicketGo trước khi nộp
 
+> 24/12: phần còn lại và cách làm tiếp nằm ở [docs/18-ban-giao-nop-bai.md](18-ban-giao-nop-bai.md).
+
 Hạn nộp: **17h ngày 24/12/2026**, file `Nhóm-lan2.rar` nộp theo link cũ. Bản cứng nộp vào hôm thi, trước giờ thi.
 
 Đánh dấu `[x]` khi xong. Mỗi mục ghi rõ cách kiểm tra để không bỏ sót.
@@ -38,7 +40,7 @@ Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model c
 - [x] 2.5 Timeout mọi lời gọi giữa service: `spring.http.client.connect-timeout` 2s / `read-timeout` 5s (payment 10s) cho catalog, order, payment; Gateway 15s mỗi route, AI 60s. AI → Catalog và Gemini đã có timeout riêng.
 - [x] 2.6 Gateway trả 503 tiếng Việt khi service phía sau ngừng/đang khởi động, 504 khi quá chậm (`BackendErrorHandler`, kèm `Retry-After: 5`). Đã thử thật: stop catalog → 503 sau ~7s; pause catalog → 504 sau 15s.
 - [x] 2.7 Ảnh bìa thật, đúng chủ đề, lấy từ Wikimedia Commons, lưu trong `frontend/public/covers/` (chạy không cần Internet); nguồn và giấy phép ở `frontend/public/covers/CREDITS.md`.
-- [ ] 2.8 Dữ liệu mẫu có ngày trong tương lai. Đã reset lần 2 ngày 21/12 sau khi đổi ảnh bìa (dữ liệu hiện sạch). Đã reset volume ngày 21/12, nhưng sau đó `smoke-booking.ps1` đã tạo thêm sự kiện, voucher và đơn thử. **Reset lần cuối (`docker compose down -v`) trước khi xuất CSDL ở mục 5.2 và trước hôm thi.**
+- [x] 2.8 Dữ liệu mẫu có ngày trong tương lai. **Đã reset lần cuối tối 23/12 (22 sự kiện, 14 tour, 130 đơn, 48 đánh giá) và xuất CSDL ngay sau đó.** Đã reset lần 2 ngày 21/12 sau khi đổi ảnh bìa (dữ liệu hiện sạch). Đã reset volume ngày 21/12, nhưng sau đó `smoke-booking.ps1` đã tạo thêm sự kiện, voucher và đơn thử. **Reset lần cuối (`docker compose down -v`) trước khi xuất CSDL ở mục 5.2 và trước hôm thi.**
 - [ ] 2.9 (Nếu kịp) Mỗi vé một mã QR riêng thay vì một QR cho nhiều vé; ký HMAC cho QR.
 - [ ] 2.10 (Nếu kịp) Bỏ `findAll()` trong catalog khi đặt vé; truy vấn theo ID.
 - [x] 2.12 Gateway và AI chỉ lưu DNS tối đa 5 giây (`DnsConfig`). Trước đó, container vừa tạo lại có IP mới nhưng Gateway vẫn gọi IP cũ tới 10 phút, làm hỏng kịch bản cập nhật tự động.
@@ -46,7 +48,8 @@ Hiện trạng khi chạy ngày 21/12: embedding Gemini chạy được, model c
 - [x] 2.14 Giao diện như trang thật: bỏ "Đồ án cuối học phần", khung trạng thái hệ thống, tài khoản demo, chữ "Sandbox/mô phỏng"; footer, favicon, mô tả trang mới; mọi mã trạng thái (`PENDING`, `CUSTOMER`, `music`...) hiện tiếng Việt qua `frontend/src/lib/labels.ts`; đơn hết hạn/đã hủy không còn nút thanh toán; "Vé của tôi" hiện tên vé/tour; xóa sự kiện/tour có hỏi xác nhận; thông số model/thời gian chat chỉ admin thấy. Tài khoản demo nay chỉ ghi trong README và docs/12.
 - [x] 2.15 Dữ liệu nhập sai không còn trả 500: giới hạn độ dài họ tên/email/số điện thoại/thông tin liên hệ (báo lỗi tiếng Việt), sai định dạng → 415, sai phương thức → 405, sai đường dẫn → 404, dữ liệu vượt giới hạn database → 400, ở cả 6 service.
 - [x] 2.16 AI: model đang "nghỉ" sau lỗi không bị bỏ hẳn mà xếp thử sau cùng; model chính đổi sang `gemini-3.5-flash-lite` vì `gemini-3.5-flash` quá tải liên tục (trả lời 1,6–2,7s). Chính sách hủy/thanh toán viết lại như trang thật, vẫn đúng hệ thống (không hoàn tiền).
-- [ ] 2.11 Chạy lại toàn bộ test (`mvn test` 7 service, `npm run build`, `npm run lint`) và 2 script smoke.
+- [x] 2.11 Chạy lại toàn bộ test (`mvn test` 7 service, `npm run build`, `npm run lint`) và 2 script smoke.
+  - Lần chạy 23/12: **160 test Java đạt** (identity 10, catalog 37, inventory 6, order 35, payment 9, gateway 22, ai 41); build đạt; lint 0 lỗi, 2 cảnh báo; 2 smoke đạt.
   - Lần chạy 21/12 (sau khi sửa 2.2–2.7, 2.13): 128 test Java đạt (identity 3, catalog 29, inventory 6, order 25, payment 9, gateway 19, ai 37); `npm run build` đạt; lint 2 cảnh báo cũ ở `auth-context.tsx`, 0 lỗi; `smoke.ps1` và `smoke-booking.ps1` đạt. Chạy lại lần cuối trước khi nộp.
 
 ## 2B. Phân quyền lại (Nui yêu cầu 22/12)
@@ -95,21 +98,21 @@ Yêu cầu bổ sung 22/12 (Nui muốn áp dụng cho mọi web tương tự):
 
 ## 4. Báo cáo
 
-- [ ] 4.1 Cập nhật số liệu theo code mới nhất (95+ test, không còn "14 bài"); bỏ các câu đã sai (điều kiện huỷ đơn đã có).
-- [ ] 4.2 Chương yêu cầu: bảng yêu cầu chức năng theo tác nhân; bảng yêu cầu phi chức năng có cách đo.
-- [ ] 4.3 Chương AI/RAG: bản chất embedding, vector search (pgvector), prompt có ngữ cảnh, chống bịa, trích nguồn; dùng vào 3 việc (chat tư vấn, gợi ý, viết mô tả tour); kết quả 20 câu hỏi chuẩn.
-- [ ] 4.4 Chương thiết kế: microservice Spring Boot + API Gateway; các cơ chế truyền thông (REST đồng bộ, RabbitMQ bất đồng bộ, JWT qua gateway); giám sát và CI/CD.
-- [ ] 4.5 Chương chạy mô phỏng: ảnh chụp thật giao diện, Grafana, RabbitMQ, `docker compose ps`, kết quả test và smoke test.
+- [x] 4.1 Cập nhật số liệu theo code mới nhất (95+ test, không còn "14 bài"); bỏ các câu đã sai (điều kiện huỷ đơn đã có).
+- [x] 4.2 Chương yêu cầu: bảng yêu cầu chức năng theo tác nhân; bảng yêu cầu phi chức năng có cách đo.
+- [x] 4.3 Chương AI/RAG: bản chất embedding, vector search (pgvector), prompt có ngữ cảnh, chống bịa, trích nguồn; dùng vào 3 việc (chat tư vấn, gợi ý, viết mô tả tour); kết quả 20 câu hỏi chuẩn.
+- [x] 4.4 Chương thiết kế: microservice Spring Boot + API Gateway; các cơ chế truyền thông (REST đồng bộ, RabbitMQ bất đồng bộ, JWT qua gateway); giám sát và CI/CD.
+- [ ] 4.5 (Còn 12 ảnh chụp, xem docs/18 bước 3) Chương chạy mô phỏng: ảnh chụp thật giao diện, Grafana, RabbitMQ, `docker compose ps`, kết quả test và smoke test.
 - [ ] 4.6 Xuất PDF từ bản .docx cuối cùng.
 - [ ] 4.7 In bản cứng cho hôm thi.
 
 ## 5. Đóng gói nộp `Nhóm-lan2.rar`
 
 - [ ] 5.1 `code/`: mã nguồn sạch, **không có `.env`** (chứa key Gemini), không có `node_modules`, `target`, `.claude`.
-- [ ] 5.2 `database/`: dump PostgreSQL (5 database) và MongoDB (`catalog`, `ai`), kèm hướng dẫn khôi phục.
+- [x] 5.2 (`scripts/export-db.ps1`, `import-db.ps1`) `database/`: dump PostgreSQL (5 database) và MongoDB (`catalog`, `ai`), kèm hướng dẫn khôi phục.
 - [ ] 5.3 `bao-cao/`: file .docx và .pdf.
 - [ ] 5.4 `phan-tich-thiet-ke/`: sơ đồ UML (use case, lớp, tuần tự, trạng thái, triển khai, context map), file nguồn + ảnh.
-- [ ] 5.5 `huong-dan-cai-dat.md` (Windows): cài Docker, tạo `.env`, chạy, tài khoản demo, xử lý lỗi thường gặp.
+- [x] 5.5 (`tools/bao-cao/build_guide.py`, docx + pdf) `huong-dan-cai-dat.md` (Windows): cài Docker, tạo `.env`, chạy, tài khoản demo, xử lý lỗi thường gặp.
 - [ ] 5.6 Giải nén thử vào thư mục mới, chạy từ đầu theo hướng dẫn, xác nhận chạy được.
 - [ ] 5.7 Nộp trước 17h ngày 24/12/2026 (đặt mục tiêu trưa 24/12).
 

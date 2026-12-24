@@ -1,0 +1,5 @@
+flowchart LR
+    C1[Catalog:<br/>sự kiện, tour đang bán] --> CH[Chia đoạn<br/>≤ 1.400 ký tự]
+    P1[File chính sách] --> CH
+    CH --> EM[Gemini embedding<br/>vector 768 chiều]
+    EM --> PG[(PostgreSQL<br/>+ pgvector)]

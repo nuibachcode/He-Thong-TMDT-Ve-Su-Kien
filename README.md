@@ -153,6 +153,8 @@ docker compose up -d --build ai-service
 | Kiểm tra compose | `docker compose config --quiet` |
 | Cập nhật service đã đổi (CD) | `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Smoke` (xem [docs/16](docs/16-kich-ban-cap-nhat.md)) |
 | Cập nhật tay một service | `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -NoPull -Services order` |
+| Xuất / khôi phục CSDL | `powershell -ExecutionPolicy Bypass -File scripts/export-db.ps1 -Out database` / `scripts/import-db.ps1 -From database` |
+| Làm nốt bài nộp lần 2 | xem [docs/18](docs/18-ban-giao-nop-bai.md) |
 | Chấm AI bằng 20 câu hỏi chuẩn | `powershell -ExecutionPolicy Bypass -File scripts/ai-eval/run-ai-eval.ps1` → [docs/17](docs/17-danh-gia-ai.md) |
 | Reindex AI | đăng nhập admin → `POST /api/ai/reindex` hoặc gửi message RabbitMQ `catalog.changed` |
 

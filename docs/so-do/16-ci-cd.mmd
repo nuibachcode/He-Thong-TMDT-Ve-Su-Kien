@@ -1,0 +1,14 @@
+flowchart TB
+    subgraph A["GitHub"]
+        direction LR
+        Dev[git push main] --> CI[CI: test 7 service<br/>+ build frontend]
+        CI -- đỏ --> Stop[Dừng,<br/>giữ bản cũ]
+        CI -- xanh --> CD[CD: giao việc<br/>cho runner]
+    end
+    subgraph B["Máy demo"]
+        direction LR
+        Script[deploy.ps1:<br/>so sánh commit] --> Build[Build lại service<br/>thay đổi]
+        Build --> Health[Chờ healthy<br/>+ smoke test]
+        Health --> Graf[Grafana ghi<br/>phiên bản mới]
+    end
+    A -->|CI xanh| B

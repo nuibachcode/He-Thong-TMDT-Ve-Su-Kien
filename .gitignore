@@ -34,3 +34,15 @@ services/*/*.log
 
 # ===== Deploy state (scripts/deploy.ps1) =====
 .deploy/
+
+# ===== Bai nop (khong commit) =====
+# Bao cao .docx cua nhom va bai cua nhom khac: gui truc tiep, khong dua len git
+docs/Bao-cao-*.docx
+Nhóm 6/
+bao-cao-out/
+anh-chup/
+database/
+docs/so-do/node_modules/
+docs/so-do/package*.json
+docs/so-do/edge-profile/
+docs/so-do/out/

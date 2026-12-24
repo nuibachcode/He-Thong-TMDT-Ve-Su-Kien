@@ -1,0 +1,13 @@
+flowchart TB
+    U([Trình duyệt]) -->|HTTP| FE[Frontend<br/>React + Nginx :5173]
+    FE -->|REST /api/** + JWT| GW[API Gateway :8080]
+    GW --> ID[Identity] & CA[Catalog] & IN[Inventory] & OR[Order] & PA[Payment] & AI[AI Service]
+    PA -->|xác nhận đơn| OR
+    OR -->|tra mục bán| CA
+    OR -->|giữ chỗ, cấp vé| IN
+    CA -->|đồng bộ tồn| IN
+    AI -->|nội dung đang bán| CA
+    CA ==>|catalog.content.changed| MQ{{RabbitMQ<br/>exchange ticketgo.events}}
+    OR ==>|order.*| MQ
+    MQ ==>|ai.catalog.changed<br/>ai.order.confirmed| AI
+    AI -->|HTTPS| GE[(Google Gemini)]

@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant B as Trình duyệt
+    participant G as API Gateway
+    participant I as Identity
+    participant S as Service
+    B->>G: GET /api/bookings + JWT
+    G->>G: Kiểm tra chữ ký, hạn JWT
+    G->>I: Vai trò hiện tại?
+    I-->>G: CUSTOMER, ACTIVE
+    G->>G: Thay header X-User-*
+    G->>S: Chuyển tiếp (timeout 15 s)
+    alt Service trả lời
+        S-->>G: 200 + dữ liệu
+        G-->>B: 200 + dữ liệu
+    else Service đang khởi động
+        G->>S: GET: thử lại 2 lần
+        G-->>B: 503 + Retry-After: 5
+    else Quá thời gian chờ
+        G-->>B: 504
+    end

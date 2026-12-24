@@ -1,0 +1,21 @@
+flowchart TB
+    subgraph A["1. Lọc và hiểu câu hỏi"]
+        direction LR
+        Q[Câu hỏi] --> F1{{Ngoài phạm vi<br/>TicketGo?}}
+        F1 -- có --> R1[Từ chối]
+        F1 -- không --> RW[Viết lại câu<br/>hỏi nối tiếp]
+    end
+    subgraph B["2. Tìm kiếm vector"]
+        direction LR
+        TOP[Embedding câu hỏi,<br/>lấy 5 đoạn gần nhất] --> F2{{Đoạn đủ gần?<br/>cosine ≥ 0,55}}
+        F2 -- không --> R2[Từ chối,<br/>không bịa]
+    end
+    subgraph C["3. Sinh và kiểm tra câu trả lời"]
+        direction LR
+        PR[Prompt: luật + 5 đoạn<br/>+ 4 lượt hội thoại] --> LLM[Gemini sinh<br/>câu trả lời]
+        LLM --> CK{{Số tiền, ngày<br/>có trong nguồn?}}
+        CK -- có --> OK[Trả lời + nguồn]
+        CK -- không --> EX[Câu trích xuất<br/>từ nguồn]
+    end
+    A --> B
+    B -->|có đoạn đủ gần| C
