@@ -90,7 +90,7 @@ p("Không cần cài Java, Maven hay Node.js: mọi service được build bên 
 d.add_heading("2. Nội dung thư mục nộp", 1)
 table(["Thư mục", "Nội dung"], [
     ["1-ma-nguon", "Mã nguồn: 7 service Spring Boot (services/), frontend React (frontend/), cấu hình Docker Compose, giám sát (infra/), script (scripts/), tài liệu (docs/)"],
-    ["2-co-so-du-lieu", "Bản xuất CSDL: 5 database PostgreSQL (.sql), 2 database MongoDB (.archive.gz) và bản JSON để đọc"],
+    ["2-co-so-du-lieu", "Bản xuất CSDL: TicketGo_postgres_full.sql (5 database PostgreSQL, mỗi service một database) và TicketGo_mongo.archive.gz (2 database MongoDB)"],
     ["3-bao-cao", "Báo cáo cuối kỳ (.docx và .pdf)"],
     ["4-phan-tich-thiet-ke", "Sơ đồ UML, kiến trúc (ảnh và file nguồn Mermaid), báo cáo phân tích thiết kế DDD-UML, tài liệu kiến trúc"],
     ["5-huong-dan-cai-dat", "Tài liệu này"],
@@ -139,7 +139,12 @@ d.add_heading("5. Khôi phục cơ sở dữ liệu đã nộp (tùy chọn)", 1
 p("Không bắt buộc: nếu bỏ qua bước này, hệ thống tự tạo dữ liệu mẫu giống bản đã nộp. Muốn dùng đúng bản xuất trong thư mục "
   "2-co-so-du-lieu, chạy trên một hệ thống chưa có dữ liệu:")
 code("docker compose up -d postgres mongo",
-     "powershell -ExecutionPolicy Bypass -File scripts\\import-db.ps1 -From <đường dẫn tới 2-co-so-du-lieu>",
+     "cd <đường dẫn tới 2-co-so-du-lieu>",
+     "docker cp TicketGo_postgres_full.sql ticketgo-postgres:/tmp/full.sql",
+     "docker exec ticketgo-postgres psql -U tmdt -d postgres -f /tmp/full.sql",
+     "docker cp TicketGo_mongo.archive.gz ticketgo-mongo:/tmp/mongo.gz",
+     "docker exec ticketgo-mongo mongorestore --drop --gzip --archive=/tmp/mongo.gz",
+     "cd <đường dẫn tới 1-ma-nguon>",
      "docker compose up -d --build")
 p("Xuất lại CSDL khi hệ thống đang chạy: powershell -ExecutionPolicy Bypass -File scripts\\export-db.ps1 -Out database")
 
