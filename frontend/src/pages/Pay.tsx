@@ -1,20 +1,52 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { getBooking, getErrorMessage, payBooking } from '../lib/api'
+import { getBooking, getErrorMessage, listPaymentMethods, payBooking, type PaymentMethodId } from '../lib/api'
 import { formatCurrency, formatDateTime } from '../lib/format'
 import { bookingStatusLabel, paymentMethodLabel } from '../lib/labels'
+
+function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
 
 export default function Pay() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
-  const [method, setMethod] = useState<'MOCK' | 'VNPAY_SANDBOX'>('MOCK')
+  const [method, setMethod] = useState<PaymentMethodId>('MOCK')
+  const [redirecting, setRedirecting] = useState(false)
   const booking = useQuery({ queryKey: ['booking', code], queryFn: () => getBooking(code), enabled: !!code })
 
+  const methods = useQuery({ queryKey: ['payment-methods'], queryFn: listPaymentMethods })
+  const vnpayAvailable = methods.data?.some((m) => m.id === 'VNPAY' && m.available) ?? false
+  const activeMethod: PaymentMethodId = method === 'VNPAY' && !vnpayAvailable ? 'MOCK' : method
+
+  // Coming back with the browser back button may restore this page from the back-forward cache.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedirecting(false)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
   const pay = useMutation({
-    mutationFn: () => payBooking(code, method),
-    onSuccess: () => navigate('/tickets'),
+    mutationFn: () => payBooking(code, activeMethod),
+    onSuccess: (result) => {
+      if (activeMethod === 'VNPAY') {
+        if (!result.redirectUrl) throw new Error('Không nhận được liên kết thanh toán VNPay. Vui lòng thử lại.')
+        if (!isHttpsUrl(result.redirectUrl)) throw new Error('Liên kết thanh toán VNPay không hợp lệ. Vui lòng thử lại.')
+        setRedirecting(true)
+        window.location.assign(result.redirectUrl)
+        return
+      }
+      navigate('/tickets')
+    },
   })
+  const busy = pay.isPending || redirecting
 
   if (booking.isLoading) return <p className="mx-auto max-w-3xl px-4 py-16 text-slate-500">Đang tải đơn...</p>
   if (booking.isError || !booking.data)
@@ -86,18 +118,21 @@ export default function Pay() {
             <div className="grid gap-2 sm:grid-cols-2">
               {[
                 { id: 'MOCK' as const, label: paymentMethodLabel('MOCK'), desc: 'Xác nhận tức thì, nhận vé ngay' },
-                { id: 'VNPAY_SANDBOX' as const, label: paymentMethodLabel('VNPAY_SANDBOX'), desc: 'Cổng thanh toán VNPay' },
+                ...(vnpayAvailable
+                  ? [{ id: 'VNPAY' as const, label: paymentMethodLabel('VNPAY'), desc: 'Thanh toán qua cổng VNPay (sandbox)' }]
+                  : []),
               ].map((opt) => (
                 <label
                   key={opt.id}
                   className={`cursor-pointer rounded-xl border p-3 text-sm ${
-                    method === opt.id ? 'border-brand-500 bg-brand-50' : 'border-slate-200'
+                    activeMethod === opt.id ? 'border-brand-500 bg-brand-50' : 'border-slate-200'
                   }`}
                 >
                   <input
                     type="radio"
                     name="method"
-                    checked={method === opt.id}
+                    checked={activeMethod === opt.id}
+                    disabled={busy}
                     onChange={() => setMethod(opt.id)}
                     className="mr-2"
                   />
@@ -107,11 +142,17 @@ export default function Pay() {
               ))}
             </div>
             <button
-              onClick={() => pay.mutate()}
-              disabled={pay.isPending}
+              onClick={() => {
+                if (!busy) pay.mutate()
+              }}
+              disabled={busy}
               className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
-              {pay.isPending ? 'Đang xử lý...' : `Thanh toán ${formatCurrency(data.totalAmount)} qua ${paymentMethodLabel(method)}`}
+              {redirecting
+                ? 'Đang chuyển sang VNPay...'
+                : pay.isPending
+                  ? 'Đang xử lý...'
+                  : `Thanh toán ${formatCurrency(data.totalAmount)} qua ${paymentMethodLabel(activeMethod)}`}
             </button>
           </div>
         )}

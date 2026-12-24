@@ -168,6 +168,7 @@ Xem [.env.example](.env.example). Quan trọng:
 | `POSTGRES_*` | Tài khoản PostgreSQL |
 | `AI_PROVIDER` | `mock` hoặc `gemini` |
 | `GEMINI_API_KEY` | Key Gemini (không commit) |
+| `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | Thông tin merchant VNPay sandbox (không commit). Bỏ trống thì ẩn tuỳ chọn VNPay, xem `docs/12` mục 1.8 |
 | `CORS_ORIGINS` | Origin frontend được phép |
 | `GATEWAY_PORT`, `FRONTEND_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT` | Đổi cổng host nếu trùng |
 | `GRAFANA_ADMIN_PASSWORD` | Mật khẩu admin Grafana (mặc định `admin123`) |
@@ -210,7 +211,7 @@ cd frontend;           npm install; npm run dev
 
 Còn có thể nâng cấp:
 
-- Tích hợp và đối soát cổng thanh toán thật. Các lựa chọn Mock và VNPay hiện mô phỏng giao dịch trong hệ thống.
+- Đối soát và hoàn tiền qua API VNPay (tra cứu giao dịch, hoàn tiền). Luồng thanh toán VNPay sandbox đã có; Mock vẫn mô phỏng giao dịch trong hệ thống.
 - Saga command/reply đầy đủ qua RabbitMQ thay cho HTTP + event.
 - Bộ kiểm thử sự cố giữa các service.
 

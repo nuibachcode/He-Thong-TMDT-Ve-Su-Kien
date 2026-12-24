@@ -17,6 +17,7 @@ import Pay from './pages/Pay'
 import Profile from './pages/Profile'
 import Register from './pages/Register'
 import { TourDetail, Tours } from './pages/Tours'
+import VnpayReturn from './pages/VnpayReturn'
 
 export default function App() {
   return (
@@ -34,6 +35,7 @@ export default function App() {
             <Route path="chat" element={<Chat />} />
             <Route path="tickets" element={<RequireRole roles={['CUSTOMER']}><MyTickets /></RequireRole>} />
             <Route path="pay/:code" element={<RequireRole roles={['CUSTOMER']}><Pay /></RequireRole>} />
+            <Route path="pay/vnpay-return" element={<VnpayReturn />} />
             <Route path="organizer" element={<RequireRole roles={['ORGANIZER']}><Organizer /></RequireRole>} />
             <Route path="admin" element={<RequireRole roles={['ADMIN']}><Admin /></RequireRole>} />
             <Route path="profile" element={<RequireRole><Profile /></RequireRole>} />

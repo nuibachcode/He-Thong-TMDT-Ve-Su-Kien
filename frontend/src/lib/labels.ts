@@ -52,6 +52,7 @@ const CATEGORY: Record<string, string> = {
 
 const PAYMENT_METHOD: Record<string, string> = {
   MOCK: 'Ví TicketGo',
+  VNPAY: 'VNPay',
   VNPAY_SANDBOX: 'VNPay',
 }
 
