@@ -46,3 +46,5 @@ docs/so-do/node_modules/
 docs/so-do/package*.json
 docs/so-do/edge-profile/
 docs/so-do/out/
+__pycache__/
+*.pyc
