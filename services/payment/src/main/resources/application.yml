@@ -14,6 +14,10 @@ spring:
     username: ${DB_USER:tmdt}
     password: ${DB_PASSWORD:tmdt123}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # PostgreSQL ignores the JPA lock-timeout hint, so waiting on a row locked by another callback
+      # (VNPay return and IPN can arrive together) is bounded here, per connection, instead.
+      connection-init-sql: SET lock_timeout = ${DB_LOCK_TIMEOUT_MS:5000}
   jpa:
     hibernate:
       ddl-auto: update
@@ -26,7 +30,15 @@ app:
     order-url: ${ORDER_URL:http://localhost:8085}
 
 payment:
-  provider: ${PAYMENT_PROVIDER:mock}
+  # Set false where only VNPay may take money (the MOCK method confirms orders for free).
+  mock:
+    enabled: ${PAYMENT_MOCK_ENABLED:true}
+  # VNPay is offered only when both tmn-code and hash-secret are set.
+  vnpay:
+    tmn-code: ${VNPAY_TMN_CODE:}
+    hash-secret: ${VNPAY_HASH_SECRET:}
+    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    return-url: ${VNPAY_RETURN_URL:http://localhost:5173/pay/vnpay-return}
 
 management:
   endpoints:

@@ -146,6 +146,27 @@ class JwtAuthFilterTest {
     }
 
     @Test
+    void vnpayCallbacksArePublicAndNeverCarryIdentity() {
+        for (String path : List.of("/api/payments/vnpay/return", "/api/payments/vnpay/ipn")) {
+            assertForwardedAsGuest(run(identity("{\"active\":true}"), path, null));
+            assertForwardedAsGuest(run(identity("{\"active\":true}"), path, token("CUSTOMER")));
+        }
+        assertTrue(lookups.isEmpty());
+    }
+
+    @Test
+    void otherPaymentEndpointsStayProtected() {
+        JwtAuthFilter filter = identity("{\"active\":true,\"role\":\"CUSTOMER\"}");
+
+        assertEquals(HttpStatus.UNAUTHORIZED,
+                run(filter, "/api/payments/methods", null).getResponse().getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED,
+                run(filter, "/api/payments/TG1/pay", null).getResponse().getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED,
+                run(filter, "/api/payments/vnpay/other", null).getResponse().getStatusCode());
+    }
+
+    @Test
     void downstreamErrorsAreNotReportedAsLookupFailure() {
         JwtAuthFilter filter = identity("{\"active\":true}");
         MockServerWebExchange exchange = exchange(PROTECTED, token("CUSTOMER"));

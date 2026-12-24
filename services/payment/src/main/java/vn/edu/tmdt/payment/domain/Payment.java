@@ -37,6 +37,9 @@ public class Payment {
 
     public Instant paidAt;
 
+    /** Redirect attempts started for this booking; null on rows created before the column existed. */
+    public Integer attempts;
+
     @Column(nullable = false)
     public Instant createdAt = Instant.now();
 }

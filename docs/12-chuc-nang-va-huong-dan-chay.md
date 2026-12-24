@@ -48,7 +48,7 @@ Nhà tổ chức và quản trị viên không mua vé: muốn mua thì dùng m�
 | Đặt vé sự kiện | Chọn nhiều hạng vé, giới hạn số lượng mỗi đơn, nhập voucher. Không đặt được sự kiện đã bắt đầu |
 | Đặt tour | Chọn một lịch khởi hành và số khách (tối đa 10). Lịch đóng từ ngày khởi hành |
 | Giữ chỗ | 10 phút. Quá hạn thì đơn chuyển `EXPIRED` và trả chỗ |
-| Thanh toán (`/pay/:code`) | Ví TicketGo (`MOCK`) hoặc VNPay (`VNPAY_SANDBOX`). Cả hai là cổng mô phỏng, không trừ tiền thật; giao diện hiển thị như trang thật |
+| Thanh toán (`/pay/:code`) | Ví TicketGo (`MOCK`, mô phỏng, xác nhận ngay) hoặc VNPay (`VNPAY`, cổng sandbox thật, chuyển sang trang VNPay rồi quay về `/pay/vnpay-return`). Tuỳ chọn VNPay chỉ hiện khi đã cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` (xem mục 1.8). Sandbox không trừ tiền thật |
 | Vé của tôi (`/tickets`) | Danh sách đơn, xem vé QR kèm ticket ID và trạng thái soát, huỷ đơn |
 | Điều kiện huỷ | Đơn `PENDING` huỷ được. Đơn `CONFIRMED` không huỷ được khi đã diễn ra (trừ khi sự kiện/tour đã `CANCELLED`) hoặc có vé đã soát. Không hoàn tiền thật |
 | Đánh giá | Chỉ người có đơn `CONFIRMED` của sự kiện/tour đó. Chấm 1–5 sao và bình luận, gửi lại thì ghi đè |
@@ -129,6 +129,27 @@ Lời gọi nội bộ cần lưu ý:
 | 3 | Giảm số vé/số chỗ đúng lúc đang có người đặt: kiểm tra số đã bán và lưu số mới không cùng một bước | Số lượng hiển thị ở catalog có thể thấp hơn số đã bán. Không bán quá số vé |
 | 4 | Tải lại trang khi identity không hoạt động thì giao diện giữ token nhưng chưa có thông tin người dùng | Tạm hiển thị như chưa đăng nhập, tự thử lại mỗi 5 giây và khôi phục phiên khi identity hoạt động lại |
 | 5 | Ngày mẫu chỉ tính tương đối khi seed vào database trống. Volume cũ vẫn giữ ngày cố định cũ | Sự kiện/lịch mẫu đã qua ngày không đặt được. `docker compose down -v` tạo lại dữ liệu mẫu nhưng **xoá toàn bộ dữ liệu** |
+
+### 1.8 Thanh toán VNPay (sandbox)
+
+Luồng: `POST /api/payments/{code}/pay?method=VNPAY` trả `redirectUrl` (đã ký HMAC-SHA512) → trình duyệt sang trang VNPay → VNPay đưa người dùng về `VNPAY_RETURN_URL` (`/pay/vnpay-return`) và gọi IPN (`GET /api/payments/vnpay/ipn`). Cả hai đường đều kiểm chữ ký, mã merchant và số tiền, và chỉ xác nhận đơn một lần.
+
+Cấu hình (biến môi trường của service `payment`, đặt trong `.env`, không commit):
+
+| Biến | Ý nghĩa |
+| --- | --- |
+| `VNPAY_TMN_CODE` | Mã website do VNPay cấp (đăng ký sandbox tại sandbox.vnpayment.vn) |
+| `VNPAY_HASH_SECRET` | Chuỗi bí mật tạo chữ ký, không chia sẻ, không đưa vào git |
+| `VNPAY_PAY_URL` | Mặc định `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` |
+| `VNPAY_RETURN_URL` | Mặc định `http://localhost:5173/pay/vnpay-return`; đổi khi triển khai |
+
+Chạy thử: điền hai biến đầu rồi `docker compose up -d --build payment gateway frontend`. Trên trang VNPay dùng thẻ test của sandbox (ngân hàng NCB, số thẻ `9704198526191432198`, tên `NGUYEN VAN A`, ngày phát hành `07/15`, OTP `123456`).
+
+Tắt thanh toán thử nghiệm: đặt `PAYMENT_MOCK_ENABLED=false` (mặc định `true`) ở nơi chỉ cho phép thanh toán qua VNPay. Khi tắt, `GET /api/payments/methods` không liệt kê `MOCK` và thanh toán với `MOCK` (hoặc không chỉ định phương thức) bị từ chối với HTTP 400.
+
+IPN: VNPay chỉ gọi được địa chỉ công khai, nên trên máy cá nhân hãy mở tunnel (ngrok, cloudflared) tới gateway và khai báo `https://<tunnel>/api/payments/vnpay/ipn` trong trang quản trị merchant của VNPay. Không có IPN thì đơn vẫn được xác nhận khi người dùng quay về trang kết quả.
+
+Lưu ý: khách đã trả tiền nhưng đơn đã quá hạn giữ chỗ thì giao dịch ở trạng thái `PAID_UNCONFIRMED` (log mức ERROR kèm mã đơn); hệ thống chưa tự hoàn tiền. Tra cứu và hoàn tiền qua API VNPay chưa làm.
 
 ## Phần 2. Hướng dẫn chạy (macOS)
 

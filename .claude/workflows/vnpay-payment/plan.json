@@ -1,0 +1,15 @@
+{
+  "workflow_id": "vnpay-payment",
+  "plan_version": 1,
+  "status": "APPROVED_BY_USER_IN_CHAT",
+  "approval_note": "User said 'ok thực hiện đi' on 2026-12-24 after the plan; unanswered questions use stated defaults: hide VNPay when unconfigured, work on main working tree, no branch/commit",
+  "scope": [
+    "services/payment: real VNPay redirect gateway (HMAC-SHA512), return + IPN endpoints, idempotent confirm, retry after abandoned attempt, reject unknown/unconfigured methods",
+    "services/gateway: make /api/payments/vnpay/ipn and /api/payments/vnpay/return public",
+    "frontend: Pay.tsx redirect flow, /pay/vnpay-return result page, hide VNPay when not configured",
+    "docker-compose.yml env vars, docs/12"
+  ],
+  "out_of_scope": ["refunds", "querydr reconciliation", "other gateways", "writing .env files", "commit/push"],
+  "tasks": ["DEV-BACKEND", "DEV-FRONTEND", "DEV-DOCS", "TEST", "REVIEW"],
+  "spec_source": "sandbox.vnpayment.vn/apis/docs/thanh-toan-pay (fetched 2026-12-24)"
+}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../features/auth/auth-context'
 import { useConfirm } from '../lib/confirm-context'
 import { roleLabel } from '../lib/labels'
+import ChatBubble from './ChatBubble'
 
 // Set at image build time from the git commit (scripts/deploy.ps1 passes APP_VERSION).
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'dev'
@@ -204,6 +205,7 @@ export default function Layout() {
           </div>
         </div>
       </footer>
+      <ChatBubble key={user?.id ?? 'guest'} />
     </div>
   )
 }
