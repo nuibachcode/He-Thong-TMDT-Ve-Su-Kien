@@ -455,8 +455,31 @@ export const getBooking = (code: string) => unwrap(api.get<ApiEnvelope<BookingDe
 
 export const cancelBooking = (code: string) => unwrap(api.post<ApiEnvelope<BookingSummary>>(`/bookings/${code}/cancel`))
 
-export const payBooking = (code: string, method = 'MOCK') =>
-  unwrap(api.post<ApiEnvelope<{ status: string; txnRef: string; amount: number; provider?: string }>>(`/payments/${code}/pay`, null, { params: { method } }))
+export type PaymentMethodId = 'MOCK' | 'VNPAY'
+export type PaymentMethodOption = { id: PaymentMethodId; label: string; available: boolean }
+export type PaymentResult = {
+  status: string
+  txnRef: string
+  amount: number
+  paidAt?: string
+  provider?: string
+  redirectUrl?: string
+}
+export type VnpayReturnResult = {
+  status: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PAID_UNCONFIRMED' | 'INVALID'
+  bookingCode?: string
+  amount?: number
+  message?: string
+}
+
+export const listPaymentMethods = () => unwrap(api.get<ApiEnvelope<PaymentMethodOption[]>>('/payments/methods'))
+
+export const payBooking = (code: string, method: string = 'MOCK') =>
+  unwrap(api.post<ApiEnvelope<PaymentResult>>(`/payments/${code}/pay`, null, { params: { method } }))
+
+/** `search` is the raw location.search (with leading "?"), forwarded unchanged so the signature stays valid. */
+export const verifyVnpayReturn = (search: string) =>
+  unwrap(api.get<ApiEnvelope<VnpayReturnResult>>(`/payments/vnpay/return${search}`))
 
 export const getTickets = (code: string) => unwrap(api.get<ApiEnvelope<Ticket[]>>(`/bookings/${code}/tickets`))
 

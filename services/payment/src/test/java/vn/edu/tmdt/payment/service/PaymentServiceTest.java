@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
 import vn.edu.tmdt.payment.client.OrderClient;
 import vn.edu.tmdt.payment.common.AppException;
 import vn.edu.tmdt.payment.domain.Payment;
@@ -30,6 +31,7 @@ class PaymentServiceTest {
 
     private static final String CODE = "TG-ABC";
     private static final Long USER = 7L;
+    private static final String IP = "127.0.0.1";
 
     private final PaymentRepository repo = mock(PaymentRepository.class);
     private final OrderClient orders = mock(OrderClient.class);
@@ -39,16 +41,17 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PaymentService(repo, orders, List.of(gateway));
+        service = new PaymentService(repo, orders, List.of(gateway), List.of(), mock(PlatformTransactionManager.class));
         when(orders.get(CODE)).thenReturn(booking("PENDING"));
         when(repo.findByBookingCode(CODE)).thenReturn(Optional.empty());
+        when(repo.findLockedByBookingCode(CODE)).thenAnswer(inv -> repo.findByBookingCode(CODE));
         when(repo.save(any())).thenAnswer(inv -> record(inv.getArgument(0)));
         when(repo.saveAndFlush(any())).thenAnswer(inv -> record(inv.getArgument(0)));
     }
 
     @Test
     void successfulPaymentConfirmsTheOrder() {
-        var view = service.pay(CODE, USER, null, "MOCK");
+        var view = service.pay(CODE, USER, null, "MOCK", IP);
 
         assertEquals("SUCCESS", view.status());
         assertNotNull(view.paidAt());
@@ -59,7 +62,7 @@ class PaymentServiceTest {
     void declinedPaymentIsStoredAsFailed() {
         gateway.success = false;
 
-        assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK"));
+        assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK", IP));
 
         assertEquals(List.of("PENDING", "FAILED"), savedStatuses);
         verify(orders, never()).confirm(any(), any(), any(), any());
@@ -69,7 +72,7 @@ class PaymentServiceTest {
     void failedOrderConfirmationMarksPaymentFailed() {
         when(orders.confirm(any(), any(), any(), any())).thenThrow(AppException.conflict("down"));
 
-        assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK"));
+        assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK", IP));
 
         assertEquals("FAILED", savedStatuses.get(savedStatuses.size() - 1));
     }
@@ -79,7 +82,7 @@ class PaymentServiceTest {
         Payment failed = payment("FAILED");
         when(repo.findByBookingCode(CODE)).thenReturn(Optional.of(failed));
 
-        var view = service.pay(CODE, USER, null, "MOCK");
+        var view = service.pay(CODE, USER, null, "MOCK", IP);
 
         assertEquals("SUCCESS", view.status());
         assertEquals(42L, failed.id);
@@ -92,7 +95,7 @@ class PaymentServiceTest {
         when(repo.findByBookingCode(CODE)).thenReturn(Optional.of(done));
         when(orders.get(CODE)).thenReturn(booking("CONFIRMED"));
 
-        var view = service.pay(CODE, USER, null, "MOCK");
+        var view = service.pay(CODE, USER, null, "MOCK", IP);
 
         assertEquals("SUCCESS", view.status());
         verify(repo, never()).saveAndFlush(any());
@@ -102,7 +105,7 @@ class PaymentServiceTest {
     void paymentInProgressIsNotStartedTwice() {
         when(repo.findByBookingCode(CODE)).thenReturn(Optional.of(payment("PENDING")));
 
-        assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK"));
+        assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK", IP));
         verify(repo, never()).saveAndFlush(any());
     }
 
@@ -110,14 +113,63 @@ class PaymentServiceTest {
     void concurrentInsertIsReportedAsInProgress() {
         doThrow(new DataIntegrityViolationException("dup")).when(repo).saveAndFlush(any());
 
-        var ex = assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK"));
+        var ex = assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "MOCK", IP));
         assertEquals("Giao dịch của đơn này đang được xử lý, vui lòng đợi", ex.getMessage());
     }
 
     @Test
-    void otherUsersCannotPay() {
-        assertThrows(AppException.class, () -> service.pay(CODE, 99L, null, "MOCK"));
+    void unknownMethodIsRejectedInsteadOfFallingBackToMock() {
+        var ex = assertThrows(AppException.class, () -> service.pay(CODE, USER, null, "BITCOIN", IP));
+
+        assertEquals(400, ex.getStatus().value());
         verify(repo, never()).saveAndFlush(any());
+        verify(orders, never()).confirm(any(), any(), any(), any());
+    }
+
+    @Test
+    void otherUsersCannotPay() {
+        assertThrows(AppException.class, () -> service.pay(CODE, 99L, null, "MOCK", IP));
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void mockPaymentUsesTheLockedRowLookup() {
+        service.pay(CODE, USER, null, "MOCK", IP);
+
+        verify(repo).findLockedByBookingCode(CODE);
+    }
+
+    @Test
+    void mockDisabledRejectsMockAndEmptyMethodAndHidesIt() {
+        PaymentService off = new PaymentService(repo, orders, List.of(gateway), List.of(),
+                mock(PlatformTransactionManager.class), false);
+
+        for (String method : new String[] {"MOCK", "", null, " mock "}) {
+            var ex = assertThrows(AppException.class, () -> off.pay(CODE, USER, null, method, IP));
+            assertEquals(400, ex.getStatus().value());
+            assertEquals("Thanh toán thử nghiệm đã bị tắt, vui lòng chọn phương thức VNPay", ex.getMessage());
+        }
+        assertEquals(List.of(), off.methods());
+        verify(repo, never()).saveAndFlush(any());
+        verify(orders, never()).confirm(any(), any(), any(), any());
+        assertEquals(List.of("MOCK"), service.methods().stream().map(PaymentService.MethodView::id).toList());
+    }
+
+    @Test
+    void mockReturnOnlyExposesMockPayments() {
+        Payment mockPayment = payment("SUCCESS");
+        mockPayment.provider = "MOCK";
+        Payment vnpay = payment("SUCCESS");
+        vnpay.provider = "VNPAY";
+        when(repo.findByTxnRef("MOCK-1")).thenReturn(Optional.of(mockPayment));
+        when(repo.findByTxnRef("P42A1")).thenReturn(Optional.of(vnpay));
+        when(repo.findByTxnRef("nope")).thenReturn(Optional.empty());
+
+        assertEquals("SUCCESS", service.mockReturn("MOCK-1").status());
+        var hidden = assertThrows(AppException.class, () -> service.mockReturn("P42A1"));
+        var missing = assertThrows(AppException.class, () -> service.mockReturn("nope"));
+        assertEquals(404, hidden.getStatus().value());
+        assertEquals(missing.getMessage(), hidden.getMessage());
     }
 
     private Payment record(Payment payment) {

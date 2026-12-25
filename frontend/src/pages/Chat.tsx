@@ -182,6 +182,16 @@ function ChatRoom({ isAdmin }: { isAdmin: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params])
 
+  // A link like /chat?session=12 opens that conversation (the floating chat's expand button uses it).
+  const openedFromLink = useRef(false)
+  useEffect(() => {
+    const id = Number(params.get('session'))
+    if (!Number.isInteger(id) || id <= 0 || openedFromLink.current) return
+    openedFromLink.current = true
+    void loadSession(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params])
+
   const vote = async (messageId: number, rating: number) => {
     let comment: string | undefined
     if (rating < 0) {

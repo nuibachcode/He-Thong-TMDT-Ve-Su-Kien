@@ -49,10 +49,18 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             "/api/ai/recommendations",
             "/api/ai/health",
             "/api/payments/mock-return",
+            "/api/payments/vnpay/return",
+            "/api/payments/vnpay/ipn",
             "/actuator/health",
             "/actuator/info",
             "/v3/api-docs",
             "/swagger-ui.html"
+    );
+
+    /** Called by VNPay or by the browser coming back from it: trusted by the VNPay signature, never by identity. */
+    private static final Set<String> VNPAY_CALLBACKS = Set.of(
+            "/api/payments/vnpay/return",
+            "/api/payments/vnpay/ipn"
     );
 
     private static final List<String> PUBLIC_PREFIXES = List.of(
@@ -85,6 +93,11 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
         if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())) {
             return chain.filter(exchange);
+        }
+        if (VNPAY_CALLBACKS.contains(path)) {
+            // Identity is irrelevant here (the payment service checks the VNPay signature), so any
+            // token is ignored and spoofed identity headers are always dropped.
+            return chain.filter(stripSpoofedHeaders(exchange));
         }
         if (isPublic(path)) {
             // API public nhung neu khach da dang nhap thi van chuyen danh tinh
